@@ -120,7 +120,9 @@ import Testing
 
 @Test func theFirstModelsFitInASmallMac() {
     #expect(LocalModel.catalog.filter { !$0.isBig }.allSatisfy { $0.memory == 8 })
-    #expect(LocalModel.catalog.allSatisfy { $0.bytes < 7_000_000_000 })
+    // macOS leaves the GPU about two thirds of the memory, and the pictures need some too.
+    #expect(LocalModel.catalog.allSatisfy { $0.bytes < Int64($0.memory) * 600_000_000 })
+    #expect(LocalModel.catalog.allSatisfy { [8, 16, 32].contains($0.memory) })
     #expect(Set(LocalModel.catalog.map(\.id)).count == LocalModel.catalog.count)
     #expect(LocalModel.catalog.filter { $0.engine == .llama }.allSatisfy { $0.sources.flatMap { $0.files ?? [] }.count == 2 })
 }

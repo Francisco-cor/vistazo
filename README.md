@@ -109,6 +109,20 @@ Under **Get more** there are bigger ones, all of them with Apache 2.0:
 All of them read the text of the picture. The last three do not fit in the memory of that M1, so their
 speed on a Mac with 16 GB has not been measured.
 
+These have not been run yet, and the list says so. Their files name an architecture and a vision part
+that this version of llama.cpp supports:
+
+| Model | Download | For Macs with |
+| --- | --- | --- |
+| Ternary Bonsai 2.5 27B (GGUF) | 8.3 GB | 16 GB |
+| Gemma 4 12B (GGUF) | 7.2 GB | 16 GB |
+| Ministral 3 14B (GGUF) | 9.1 GB | 16 GB |
+| Gemma 4 26B A4B (GGUF) | 15.6 GB | 32 GB |
+| Inkling 2 Mini (GGUF) | 17.3 GB | 32 GB |
+| Qwen3.8 27B (GGUF) | 17.5 GB | 32 GB |
+
+If you try one, please [say how it went](https://github.com/Francisco-cor/vistazo/issues).
+
 llama.cpp is not part of the app: Vistazo downloads it from its official releases (17 MB) with the first
 GGUF model, checks its SHA-256, and deletes it with the last one.
 

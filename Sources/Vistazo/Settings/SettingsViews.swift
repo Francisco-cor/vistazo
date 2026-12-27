@@ -257,7 +257,7 @@ struct LocalSection: View {
                     HStack {
                         VStack(alignment: .leading) {
                             Text("Get more")
-                            Text("Bigger models, most of them for Macs with 16 GB of memory").font(.caption).foregroundStyle(.secondary)
+                            Text("Bigger models, for Macs with more memory").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Image(systemName: "chevron.right").foregroundStyle(.secondary).rotationEffect(.degrees(showsMore ? 90 : 0))
@@ -265,7 +265,15 @@ struct LocalSection: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                if showsMore { ForEach(more, content: row) }
+                if showsMore {
+                    ForEach([8, 16, 32], id: \.self) { memory in
+                        let group = more.filter { $0.memory == memory }
+                        if !group.isEmpty {
+                            Text("For Macs with \(memory) GB").font(.caption.bold()).foregroundStyle(.secondary)
+                            ForEach(group, content: row)
+                        }
+                    }
+                }
             }
             if let error = local.error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
         } header: { Text("On this Mac") } footer: {
@@ -290,15 +298,19 @@ struct LocalSection: View {
                 )).labelsHidden().toggleStyle(.switch).controlSize(.mini)
                 Button("Delete", systemImage: "trash", role: .destructive) { local.delete(item) }.labelStyle(.iconOnly)
             } else {
-                Button("Download") { local.download(item) }
+                Button("Download") { local.download(item) }.disabled(item.isImpossible)
             }
         } label: {
             Link(item.name, destination: item.page)
-            let about = "\(item.size) · \(item.engine == .mlx ? "MLX" : "GGUF")"
-            if item.isTooBig {
-                Text(verbatim: about) + Text(verbatim: " · ") + Text("Slow on this Mac, made for 16 GB").foregroundStyle(.orange)
+            let about = Text(verbatim: "\(item.size) · \(item.engine == .mlx ? "MLX" : "GGUF")")
+            if item.isImpossible {
+                about + Text(verbatim: " · ") + Text("Does not fit in this Mac")
+            } else if item.isTooBig {
+                about + Text(verbatim: " · ") + Text("Slow on this Mac").foregroundStyle(.orange)
+            } else if !item.isTested {
+                about + Text(verbatim: " · ") + Text("Not tested yet")
             } else {
-                Text(verbatim: about)
+                about
             }
         }
     }

@@ -113,8 +113,11 @@
 
 /* Models on this Mac */
 "Get more" = "Obtener más";
-"Bigger models, most of them for Macs with 16 GB of memory" = "Modelos más grandes, casi todos para Macs con 16 GB de memoria";
-"Slow on this Mac, made for 16 GB" = "Lento en este Mac, pensado para 16 GB";
+"Bigger models, for Macs with more memory" = "Modelos más grandes, para Macs con más memoria";
+"For Macs with %lld GB" = "Para Macs con %lld GB";
+"Slow on this Mac" = "Lento en este Mac";
+"Does not fit in this Mac" = "No cabe en este Mac";
+"Not tested yet" = "Aún sin probar";
 "On this Mac" = "En este Mac";
 "Download a local model" = "Descargar un modelo local";
 "Downloading a model" = "Descargando un modelo";
