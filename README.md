@@ -16,8 +16,8 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 - **Ask AI:** pick a model, write a question and press Return. The capture is attached with your
   drawings, and the answer arrives in a floating window where you can keep asking.
 - **Providers:** OpenAI, Anthropic, Google, DeepSeek and OpenCode Go with your own API key, or your
-  **ChatGPT plan** by signing in. Each provider's list of models is read from its API, and you
-  choose which ones appear in the menu.
+  **ChatGPT plan** by signing in. You choose which of their models
+  appear in the menu.
 - **Models on your Mac:** small vision models, with MLX or llama.cpp. Download them from the model
   menu. They are loaded when you ask and leave the memory when they finish, and nothing leaves the
   computer.
@@ -62,9 +62,11 @@ after every rebuild.
 
 | Provider | Connects with | Models |
 | --- | --- | --- |
-| OpenAI, Anthropic, Google | API key | Those that accept images |
-| ChatGPT plan | *Continue with ChatGPT* in the browser | Those of your plan. Uses its allowance or credits |
-| DeepSeek | API key | DeepSeek Flash, the only one that accepts images |
+| OpenAI | API key | GPT-6.3 Astra, 6.2 Sol, 6.1 Terra and 6 Luna |
+| Anthropic | API key | Those that accept images |
+| Google | API key | Gemini 4 Carbon, Neon and Hydrogen, and Gemini Helium |
+| ChatGPT plan | *Continue with ChatGPT* in the browser | The same four as OpenAI. Uses the allowance or credits of your plan |
+| DeepSeek | API key | DeepSeek V4.1 Flash, the only one that accepts images |
 | OpenCode Go | API key | Those of Go that accept images |
 | On this Mac | A download from the model menu or Settings. Needs Apple silicon | LFM3-VL 2B, Ternary Bonsai 2 2B and 4B, Ministral 3 3B |
 

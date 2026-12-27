@@ -285,13 +285,8 @@ struct ModelPicker: View {
             ForEach(Provider.allCases) { provider in
                 let models = settings.models(provider)
                 if !models.isEmpty {
-                    Section(provider.name) {
-                        ForEach(models) { model in
-                            Toggle(model.name, isOn: Binding(
-                                get: { settings.currentModel == model }, set: { _ in settings.modelID = model.id }
-                            ))
-                        }
-                    }
+                    // A long list goes in a submenu, to leave the others at hand.
+                    if models.count > 8 { Menu(provider.name) { items(models) } } else { Section(provider.name) { items(models) } }
                 }
             }
             Divider()
@@ -303,5 +298,13 @@ struct ModelPicker: View {
             Text(settings.currentModel?.name ?? String(localized: "No model"))
         }
         .accessibilityLabel("Model")
+    }
+
+    private func items(_ models: [AIModel]) -> some View {
+        ForEach(models) { model in
+            Toggle(model.name, isOn: Binding(
+                get: { settings.currentModel == model }, set: { _ in settings.modelID = model.id }
+            ))
+        }
     }
 }

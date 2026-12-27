@@ -131,11 +131,17 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
     }
     @Test func deepSeek() throws {
         let json = #"{"object":"list","data":[{"id":"deepseek-flash"},{"id":"deepseek-pro"}]}"#
-        #expect(try WireFormat.parseModels(.deepseek, data: Data(json.utf8)).map(\.name) == ["DeepSeek Flash"])
+        #expect(try WireFormat.parseModels(.deepseek, data: Data(json.utf8)).map(\.name) == ["DeepSeek V4.1 Flash"])
     }
     @Test func openCodeGo() throws {
         let json = #"{"data":[{"id":"kimi","name":"Kimi","type":"chat","modalities":{"input":["text","image/png"]}},{"id":"glm","name":"GLM","type":"chat","modalities":{"input":["text"]}},{"id":"jev","name":"Jev","type":"decision","modalities":{"input":["text","image/png"]}}]}"#
         #expect(try WireFormat.parseModels(.opencodeGo, data: Data(json.utf8)).map(\.name) == ["Kimi"])
+    }
+    @Test func onlyTheSelectionIsShown() {
+        func offered(_ p: Provider, _ ids: [String]) -> [AIModel] { ids.map { AIModel(provider: p, model: $0, name: $0) } }
+        #expect(WireFormat.curated(.openai, offered(.openai, ["gpt-6-luna", "gpt-5.6", "gpt-6.3-astra"])).map(\.name) == ["GPT-6.3 Astra", "GPT-6 Luna"])
+        #expect(WireFormat.curated(.google, offered(.google, ["gemini-3.8-flash", "gemini-helium"])).map(\.model) == ["gemini-helium"])
+        #expect(WireFormat.curated(.anthropic, offered(.anthropic, ["new"])).count == 1)
     }
     @Test func garbage() { #expect(throws: AIError.badResponse) { try WireFormat.parseModels(.openai, data: Data("<html>".utf8)) } }
 }

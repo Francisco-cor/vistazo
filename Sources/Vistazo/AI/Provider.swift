@@ -39,18 +39,52 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// These offer dozens of models, old ones too, so the app shows only the suggested ones.
+    var showsOnlySuggested: Bool { [.openai, .chatgpt, .google].contains(self) }
+
     /// Shown before the first refresh; after that the list comes from the provider.
     var suggestedModels: [AIModel] {
         let list: [(String, String)] = switch self {
-        case .openai: [("gpt-6.3-astra", "GPT-6.3 Astra"), ("gpt-6.2-sol", "GPT-6.2 Sol"), ("gpt-6-luna", "GPT-6 Luna")]
-        case .chatgpt: [("gpt-6.2-sol", "GPT-6.2 Sol"), ("gpt-6.1-sol", "GPT-6.1 Sol")]
+        case .openai, .chatgpt: [("gpt-6.3-astra", "GPT-6.3 Astra"), ("gpt-6.2-sol", "GPT-6.2 Sol"), ("gpt-6.1-terra", "GPT-6.1 Terra"), ("gpt-6-luna", "GPT-6 Luna")]
         // The only DeepSeek model that looks at images.
-        case .deepseek: [("deepseek-flash", "DeepSeek Flash")]
-        case .opencodeGo: [("deepseek-v4.1-flash", "DeepSeek V4.1 Flash"), ("kimi-k3.1-pro", "Kimi K3.1 Pro"), ("gpt-6-luna", "GPT-6 Luna"), ("claude-haiku-5-5", "Claude Haiku 5.5")]
+        case .deepseek: [("deepseek-flash", "DeepSeek V4.1 Flash")]
+        // Every Go model that sees images, on 27 December 2026.
+        case .opencodeGo: [
+            ("deepseek-v4.1-flash", "DeepSeek V4.1 Flash 1214"),
+            ("grok-4.7", "Grok 4.7"),
+            ("glm-5.3-flash", "GLM-5.3-Flash"),
+            ("gpt-5.6-luna", "GPT-5.6 Luna"),
+            ("gpt-6-luna", "GPT-6 Luna"),
+            ("claude-haiku-5-5", "Claude Haiku 5.5"),
+            ("kimi-k3", "Kimi K3"),
+            ("mimo-v2.6-flash", "MiMo-V2.6-Flash"),
+            ("mimo-v2.6-pro", "MiMo-V2.6-Pro"),
+            ("minimax-m3", "MiniMax-M3"),
+            ("minimax-m3.1-flash", "MiniMax M3.1 Flash"),
+            ("qwen3.8-max", "Qwen3.8 Max"),
+            ("qwen3.8-flash", "Qwen3.8 Flash"),
+            ("qwen3.7-plus", "Qwen3.7 Plus"),
+            ("kimi-k3.1-pro", "Kimi K3.1 Pro"),
+            ("gemini-4-argon", "Gemini 4 Argon"),
+            ("hy4", "Hy4"),
+            ("qwen4-max", "Qwen4 Max"),
+            ("longcat-2.5", "LongCat-2.5"),
+            ("step-5", "Step 5"),
+            ("hy4-flash", "Hy4.1 flash"),
+            ("glm-5.4", "GLM-5.4"),
+            ("minimax-m4", "MiniMax M4"),
+            ("muse-ember-1.1", "Muse Ember 1.1"),
+            ("deepseek-v4.1-flash-fast", "DeepSeek V4.1 Flash 1214 Fast"),
+            ("kimi-k3.1-pro-fast", "Kimi K3.1 Pro Fast"),
+            ("kimi-k3.2-flash", "Kimi K3.2 Flash"),
+            ("subq-savant-1.4", "SubQ Savant 1.4"),
+            ("subq-savant-1.5", "SubQ Savant 1.5"),
+        ]
         // Only what is downloaded.
         case .local: []
         case .anthropic: [("claude-opus-5-6", "Claude Opus 5.6"), ("claude-sonnet-5-6", "Claude Sonnet 5.6"), ("claude-haiku-5-5", "Claude Haiku 5.5")]
-        case .google: [("gemini-4-carbon", "Gemini 4 Carbon"), ("gemini-4-neon", "Gemini 4 Neon"), ("gemini-3.8-flash", "Gemini 3.8 Flash")]
+        // Google dropped the 4 from Helium's name.
+        case .google: [("gemini-4-carbon", "Gemini 4 Carbon"), ("gemini-4-neon", "Gemini 4 Neon"), ("gemini-helium", "Gemini Helium"), ("gemini-4-hydrogen", "Gemini 4 Hydrogen")]
         }
         return list.map { AIModel(provider: self, model: $0.0, name: $0.1) }
     }

@@ -244,6 +244,13 @@ enum WireFormat {
     // MARK: Model lists
 
     /// Keeps the models that can look at an image and answer with text.
+    /// Keeps the app's own selection, without the models that this account cannot use.
+    static func curated(_ provider: Provider, _ offered: [AIModel]) -> [AIModel] {
+        guard provider.showsOnlySuggested else { return offered }
+        let ids = Set(offered.map(\.model))
+        return provider.suggestedModels.filter { ids.contains($0.model) }
+    }
+
     static func parseModels(_ provider: Provider, data: Data) throws -> [AIModel] {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? JSON else { throw AIError.badResponse }
         func has(_ id: String, _ words: [String]) -> Bool { words.contains { id.contains($0) } }
@@ -271,8 +278,9 @@ enum WireFormat {
         case .deepseek:
             guard let list = json["data"] as? [JSON] else { throw AIError.badResponse }
             // The list does not say which models see; the documentation names only Flash.
-            return list.compactMap { $0["id"] as? String }.filter { has($0, ["flash", "vision"]) }.map {
-                AIModel(provider: .deepseek, model: $0, name: $0.split(separator: "-").map { $0 == "deepseek" ? "DeepSeek" : $0.capitalized }.joined(separator: " "))
+            return list.compactMap { $0["id"] as? String }.filter { has($0, ["flash", "vision"]) }.map { id in
+                // "deepseek-flash" is whatever version is current, so its name says which.
+                provider.suggestedModels.first { $0.model == id } ?? AIModel(provider: .deepseek, model: id, name: id.split(separator: "-").map { $0 == "deepseek" ? "DeepSeek" : $0.capitalized }.joined(separator: " "))
             }
         case .opencodeGo:
             guard let list = json["data"] as? [JSON] else { throw AIError.badResponse }
@@ -352,7 +360,7 @@ struct AIClient {
         let (data, response) = try await session.data(for: WireFormat.models(provider, key: key, base: base))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw Self.httpError(status, data) }
-        return try WireFormat.parseModels(provider, data: data)
+        return WireFormat.curated(provider, try WireFormat.parseModels(provider, data: data))
     }
 
     private static func httpError(_ status: Int, _ body: Data) -> AIError {
