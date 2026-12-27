@@ -3,6 +3,7 @@ import Foundation
 enum Provider: String, Codable, CaseIterable, Identifiable {
     case openai, chatgpt, anthropic, google, deepseek
     case opencodeGo = "opencode-go"
+    case local
     var id: String { rawValue }
 
     var name: String {
@@ -11,6 +12,7 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         case .chatgpt: String(localized: "ChatGPT plan")
         case .deepseek: "DeepSeek"
         case .opencodeGo: "OpenCode Go"
+        case .local: String(localized: "On this Mac (MLX)")
         case .anthropic: "Anthropic (Claude)"
         case .google: "Google (Gemini)"
         }
@@ -21,6 +23,7 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         case .chatgpt: ChatGPTAccount.usagePage
         case .deepseek: URL(string: "https://platform.deepseek.com/api_keys")!
         case .opencodeGo: URL(string: "https://opencode.ai/go")!
+        case .local: URL(string: "https://huggingface.co")!
         case .anthropic: URL(string: "https://platform.claude.com/settings/keys")!
         case .google: URL(string: "https://aistudio.google.com/apikey")!
         }
@@ -30,6 +33,7 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         case .openai, .chatgpt: URL(string: "https://api.openai.com")!
         case .deepseek: URL(string: "https://api.deepseek.com")!
         case .opencodeGo: URL(string: "https://opencode.ai/inference/go")!
+        case .local: URL(string: "https://huggingface.co")!
         case .anthropic: URL(string: "https://api.anthropic.com")!
         case .google: URL(string: "https://generativelanguage.googleapis.com")!
         }
@@ -43,6 +47,8 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         // The only DeepSeek model that looks at images.
         case .deepseek: [("deepseek-flash", "DeepSeek Flash")]
         case .opencodeGo: [("deepseek-v4.1-flash", "DeepSeek V4.1 Flash"), ("kimi-k3.1-pro", "Kimi K3.1 Pro"), ("gpt-6-luna", "GPT-6 Luna"), ("claude-haiku-5-5", "Claude Haiku 5.5")]
+        // Only what is downloaded.
+        case .local: []
         case .anthropic: [("claude-opus-5-6", "Claude Opus 5.6"), ("claude-sonnet-5-6", "Claude Sonnet 5.6"), ("claude-haiku-5-5", "Claude Haiku 5.5")]
         case .google: [("gemini-4-carbon", "Gemini 4 Carbon"), ("gemini-4-neon", "Gemini 4 Neon"), ("gemini-3.8-flash", "Gemini 3.8 Flash")]
         }
@@ -72,6 +78,8 @@ struct ChatMessage: Codable, Identifiable, Equatable {
     var model: AIModel?
     /// Why the answer is not complete, if it is not.
     var notice: Notice?
+    /// Only for models that run on this Mac.
+    var stats: LocalStats?
 
     enum Notice: String, Codable { case truncated, refused, stopped }
 }
@@ -82,6 +90,7 @@ enum AIError: LocalizedError, Equatable {
     case interrupted, badResponse, missingKey(Provider), badImage
     /// The ChatGPT session ended, or the limit of the plan was reached.
     case signedOut, planLimit
+    case noLocalHelper, localStopped, badDownload
 
     var errorDescription: String? {
         switch self {
@@ -94,6 +103,9 @@ enum AIError: LocalizedError, Equatable {
         case .missingKey(let p): String(localized: "There is no API key for \(p.name). Add it in Settings.")
         case .signedOut: String(localized: "Your ChatGPT session ended. Sign in again in Settings.")
         case .planLimit: String(localized: "You reached the usage limit of your ChatGPT plan, or the one you set for Vistazo.")
+        case .noLocalHelper: String(localized: "This build of Vistazo cannot run models on the Mac. It needs Apple silicon and the MLX helper.")
+        case .localStopped: String(localized: "The model stopped before finishing. The Mac may not have enough free memory.")
+        case .badDownload: String(localized: "A downloaded file is damaged. Try again.")
         case .badImage: String(localized: "The image could not be prepared.")
         }
     }

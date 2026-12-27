@@ -48,6 +48,7 @@ enum WireFormat {
                     ] as [JSON]]
                 },
             ]
+        case .local: throw AIError.noLocalHelper
         case .anthropic:
             path = "v1/messages"
             var b: JSON = [
@@ -99,7 +100,7 @@ enum WireFormat {
         let base = base ?? provider.baseURL
         let url = switch provider {
         case .openai, .chatgpt, .opencodeGo: base.appending(path: "v1/models")
-        case .deepseek: base.appending(path: "models")
+        case .deepseek, .local: base.appending(path: "models")
         case .anthropic: base.appending(path: "v1/models").appending(queryItems: [.init(name: "limit", value: "1000")])
         case .google: base.appending(path: "v1beta/models").appending(queryItems: [.init(name: "pageSize", value: "1000")])
         }
@@ -117,6 +118,7 @@ enum WireFormat {
             r.setValue(key, forHTTPHeaderField: "x-api-key")
             r.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
         case .google: r.setValue(key, forHTTPHeaderField: "x-goog-api-key")
+        case .local: break
         }
         return r
     }
@@ -133,6 +135,7 @@ enum WireFormat {
         case text(String)
         /// The provider finished; `nil` means a complete answer.
         case end(ChatMessage.Notice?)
+        case stats(LocalStats)
     }
 
     /// Reads one `data:` line. All three providers send a whole JSON object per line.
@@ -157,6 +160,7 @@ enum WireFormat {
             default: out.append(.end(nil))
             }
             return out
+        case .local: return []
         case .openai, .chatgpt:
             switch json["type"] as? String {
             case "response.output_text.delta", "response.refusal.delta":
@@ -220,6 +224,7 @@ enum WireFormat {
         func has(_ id: String, _ words: [String]) -> Bool { words.contains { id.contains($0) } }
 
         switch provider {
+        case .local: return []
         case .openai:
             guard let list = json["data"] as? [JSON] else { throw AIError.badResponse }
             return list
@@ -285,10 +290,12 @@ struct AIClient {
     var session: URLSession = .init(configuration: .ephemeral)
     /// Replaces the provider's address; for tests.
     var base: URL?
+    var local = LocalRunner()
 
     func stream(_ model: AIModel, key: String, messages: [ChatMessage],
                 image: ImageAttachment, conversation: UUID = UUID()) -> AsyncThrowingStream<WireFormat.Event, Error> {
-        AsyncThrowingStream { continuation in
+        if model.provider == .local { return local.stream(model, messages: messages, image: image) }
+        return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
                     let request = try WireFormat.chat(model, key: key, messages: messages, image: image, conversation: conversation, base: base)

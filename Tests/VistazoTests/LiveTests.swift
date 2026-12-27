@@ -14,6 +14,8 @@ import Testing
         case .deepseek: "DEEPSEEK_API_KEY"
         case .opencodeGo: "OPENCODE_API_KEY"
         case .chatgpt: "CHATGPT_ACCESS_TOKEN"
+        // LocalTests has its own.
+        case .local: ""
         }
         return ProcessInfo.processInfo.environment[name].flatMap { $0.isEmpty ? nil : $0 }
     }
@@ -39,6 +41,7 @@ import Testing
                 switch event {
                 case .text(let t): text += t
                 case .end(let notice): ended = true; #expect(notice == nil)
+                case .stats: break
                 }
             }
             #expect(ended && text.contains(expected), "\(model.model): \(text)")

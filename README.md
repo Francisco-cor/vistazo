@@ -18,6 +18,8 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 - **Providers:** OpenAI, Anthropic, Google, DeepSeek and OpenCode Go with your own API key, or your
   **ChatGPT plan** by signing in. Each provider's list of models is read from its API, and you
   choose which ones appear in the menu.
+- **Models on your Mac:** small vision models that run with MLX. They are loaded when you ask and
+  leave the memory when they finish, and nothing leaves the computer.
 - **History:** every question, by day, with its capture. Search it, continue a conversation,
   delete it, or have it cleaned up after some days.
 
@@ -49,6 +51,9 @@ The first time, Vistazo opens its settings with two things to do:
    its own shortcuts win. *Give it to Vistazo* turns that one off; you can turn it on again in System
    Settings › Keyboard › Keyboard Shortcuts › Screenshots. Or choose another shortcut.
 
+The first build takes several minutes because of MLX. `scripts/build-app.sh --no-local` skips it, and
+the app then has no models on the Mac.
+
 Without a signing certificate the app is signed ad hoc, and macOS asks for the permission again
 after every rebuild.
 
@@ -60,12 +65,27 @@ after every rebuild.
 | ChatGPT plan | *Continue with ChatGPT* in the browser | Those of your plan. Uses its allowance or credits |
 | DeepSeek | API key | DeepSeek Flash, the only one that accepts images |
 | OpenCode Go | API key | Those of Go that accept images |
+| On this Mac (MLX) | A download from Settings. Needs Apple silicon | LFM3-VL 2B, Ternary Bonsai 2 2B and 4B |
 
 The ChatGPT sign-in follows OpenAI's [program for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source).
 You can review or limit what Vistazo uses in [ChatGPT › Usage](https://chatgpt.com/settings/usage).
 
 OpenCode says Go is [meant for coding agents](https://opencode.ai/docs/go) and watches for other kinds
 of traffic, so check that this use suits your plan.
+
+### Models on the Mac
+
+Measured on an M1 with 8 GB, loading the model for every question:
+
+| Model | Download | First word, small capture | First word, whole screen | Speed | Memory at its peak |
+| --- | --- | --- | --- | --- | --- |
+| LFM3-VL 2B | 1.6 GB | 2.5 s | 5.8 s | 45 tokens/s | 2.5 GB |
+| Ternary Bonsai 2 2B | 1.2 GB | 2.5 s | 6.1 s | 73 tokens/s | 2.2 GB |
+| Ternary Bonsai 2 4B | 1.9 GB | 4.3 s | 9.5 s | 35 tokens/s | 2.9 GB |
+
+The first question after a while is slower, from 8 to 23 seconds here, until macOS has the file in
+memory. All three read text well. Bonsai 4B reasons best, and the 2B got a simple count wrong. LFM3-VL has
+[its own license](https://huggingface.co/LiquidAI/LFM3-VL-2B); the Bonsai models use Apache 2.0.
 
 ## Keys
 
@@ -82,6 +102,7 @@ of traffic, so check that this use suits your plan.
 ## Privacy
 
 - A capture leaves your Mac only when you press Send, and goes straight to the provider you chose.
+  With a model on the Mac it does not leave at all.
   There is no server of ours and no telemetry.
 - API keys and the ChatGPT session are kept in the macOS keychain.
 - The history is stored unencrypted in `~/Library/Application Support/Vistazo/History`. You can turn
@@ -103,7 +124,8 @@ VISTAZO_SNAPSHOTS=/some/folder swift test --filter snapshots  # pictures of ever
 
 Capturas de pantalla para macOS al estilo de Spectacle, de KDE: eliges un área, dibujas encima ahí
 mismo y la copias, la guardas o **le preguntas a GPT, Claude o Gemini sobre ella** sin salir de la
-captura. Funciona con tus claves de API (también de DeepSeek y OpenCode Go) o con tu plan de ChatGPT, y guarda un historial de preguntas por día. La interfaz sale
+captura. Funciona con tus claves de API (también de DeepSeek y OpenCode Go) con tu plan de ChatGPT
+o con modelos pequeños en el propio Mac, y guarda un historial de preguntas por día. La interfaz sale
 en español si tu Mac está en español.
 
 Para instalarla, sigue los comandos de [Install](#install). La primera vez hay que permitir la

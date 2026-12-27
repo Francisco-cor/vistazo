@@ -110,12 +110,22 @@ struct ProvidersSettings: View {
                 }
             } footer: {
                 VStack(alignment: .leading) {
-                    Text("A capture is sent only when you press Send, straight from this Mac to the provider you chose.")
-                    if provider != .chatgpt { Text("Your provider bills the use of the API.") }
+                    if provider == .local {
+                        Text("The capture and the question do not leave this Mac. The model is loaded when you ask and leaves the memory when it finishes.")
+                    } else {
+                        Text("A capture is sent only when you press Send, straight from this Mac to the provider you chose.")
+                    }
+                    if provider != .chatgpt, provider != .local { Text("Your provider bills the use of the API.") }
                 }
                 .font(.callout).foregroundStyle(.secondary)
             }
-            ProviderSection(settings: settings, provider: provider).id(provider)
+            if provider == .local {
+                if LocalRunner().isAvailable { LocalSection(settings: settings, local: .shared) } else {
+                    Text(AIError.noLocalHelper.localizedDescription).foregroundStyle(.secondary)
+                }
+            } else {
+                ProviderSection(settings: settings, provider: provider).id(provider)
+            }
         }
         .formStyle(.grouped)
     }
@@ -216,6 +226,41 @@ private struct ProviderSection: View {
             try Keychain.delete(provider.rawValue)
             settings[provider].hasKey = false
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+struct LocalSection: View {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var local: LocalModels
+
+    var body: some View {
+        Section {
+            ForEach(LocalModels.catalog) { item in
+                LabeledContent {
+                    if let done = local.progress[item.id] {
+                        ProgressView(value: done).frame(width: 90)
+                        Button("Cancel") { local.cancel(item) }
+                    } else if local.installed.contains(item.id) {
+                        Toggle("Show in the menu", isOn: Binding(
+                            get: { settings[.local].enabled.contains(item.model.id) },
+                            set: { on in
+                                if on { settings[.local].enabled.insert(item.model.id) } else { settings[.local].enabled.remove(item.model.id) }
+                            }
+                        )).labelsHidden()
+                        Button("Delete", systemImage: "trash", role: .destructive) { local.delete(item) }.labelStyle(.iconOnly)
+                    } else {
+                        Button("Download") { local.download(item) }
+                    }
+                } label: {
+                    Link(item.name, destination: item.page)
+                    Text(item.bytes.formatted(.byteCount(style: .file)))
+                }
+            }
+            if let error = local.error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
+        } header: { Text("Models") } footer: {
+            Text("They come from Hugging Face. Small models make more mistakes than the ones from the providers.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
     }
 }
 

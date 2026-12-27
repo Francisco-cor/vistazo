@@ -56,7 +56,7 @@ final class ChatSession: ObservableObject {
         partial = ""
         let messages = conversation.messages
         task = Task {
-            var notice: ChatMessage.Notice?
+            var notice: ChatMessage.Notice?, stats: LocalStats?
             do {
                 if attachment == nil { attachment = image.flatMap { ImageFile.attachment($0) } }
                 guard let attachment else { throw AIError.badImage }
@@ -65,6 +65,7 @@ final class ChatSession: ObservableObject {
                     switch event {
                     case .text(let t): partial? += t
                     case .end(let n): notice = n
+                    case .stats(let s): stats = s
                     }
                 }
                 if Task.isCancelled { notice = .stopped }
@@ -76,18 +77,18 @@ final class ChatSession: ObservableObject {
                     notice = .stopped
                 }
             }
-            finish(model, notice)
+            finish(model, notice, stats)
         }
     }
 
     func stop() { task?.cancel() }
 
-    private func finish(_ model: AIModel, _ notice: ChatMessage.Notice?) {
+    private func finish(_ model: AIModel, _ notice: ChatMessage.Notice?, _ stats: LocalStats?) {
         let text = partial ?? ""
         partial = nil
         // Keep what arrived even if it was cut short.
         if !text.isEmpty || notice == .refused {
-            append(ChatMessage(role: .assistant, text: text, model: model, notice: notice))
+            append(ChatMessage(role: .assistant, text: text, model: model, notice: notice, stats: stats))
         }
     }
 

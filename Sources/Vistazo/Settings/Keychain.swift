@@ -36,6 +36,7 @@ enum Keychain {
     /// What goes in the request: the saved API key, or a fresh token of the ChatGPT account.
     static func credential(_ p: Provider) async throws -> String {
         if p == .chatgpt { return try await ChatGPTAccount.shared.accessToken() }
+        if p == .local { return "" }
         guard let key = read(p.rawValue), !key.isEmpty else { throw AIError.missingKey(p) }
         return key
     }

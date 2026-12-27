@@ -51,7 +51,7 @@ struct ChatView: View {
     @ViewBuilder private var composer: some View {
         if settings.usableModels.isEmpty {
             HStack {
-                Text("Add an API key to keep asking.").foregroundStyle(.secondary)
+                Text("Connect a provider to keep asking.").foregroundStyle(.secondary)
                 Spacer()
                 Button("Open Settings", action: openSettings)
             }
@@ -104,6 +104,10 @@ private struct MessageView: View {
                 if let notice = message.notice { Label(title(notice), systemImage: "info.circle").foregroundStyle(.orange).font(.caption) }
                 HStack(spacing: 8) {
                     Text(message.model?.name ?? "")
+                    if let s = message.stats {
+                        Text("\(s.firstWord.formatted(.number.precision(.fractionLength(1)))) s to start · \(Int(s.tokensPerSecond.rounded())) tokens/s · \(s.memoryMB) MB")
+                            .help("Time until the first word, writing speed and most memory used. The memory is already free.")
+                    }
                     Button("Copy", systemImage: "doc.on.doc") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(message.text, forType: .string)
