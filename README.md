@@ -18,8 +18,9 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 - **Providers:** OpenAI, Anthropic, Google, DeepSeek and OpenCode Go with your own API key, or your
   **ChatGPT plan** by signing in. Each provider's list of models is read from its API, and you
   choose which ones appear in the menu.
-- **Models on your Mac:** small vision models that run with MLX. They are loaded when you ask and
-  leave the memory when they finish, and nothing leaves the computer.
+- **Models on your Mac:** small vision models, with MLX or llama.cpp. Download them from the model
+  menu. They are loaded when you ask and leave the memory when they finish, and nothing leaves the
+  computer.
 - **History:** every question, by day, with its capture. Search it, continue a conversation,
   delete it, or have it cleaned up after some days.
 
@@ -52,7 +53,7 @@ The first time, Vistazo opens its settings with two things to do:
    Settings › Keyboard › Keyboard Shortcuts › Screenshots. Or choose another shortcut.
 
 The first build takes several minutes because of MLX. `scripts/build-app.sh --no-local` skips it, and
-the app then has no models on the Mac.
+the app then runs only the GGUF models on the Mac.
 
 Without a signing certificate the app is signed ad hoc, and macOS asks for the permission again
 after every rebuild.
@@ -65,7 +66,7 @@ after every rebuild.
 | ChatGPT plan | *Continue with ChatGPT* in the browser | Those of your plan. Uses its allowance or credits |
 | DeepSeek | API key | DeepSeek Flash, the only one that accepts images |
 | OpenCode Go | API key | Those of Go that accept images |
-| On this Mac (MLX) | A download from Settings. Needs Apple silicon | LFM3-VL 2B, Ternary Bonsai 2 2B and 4B |
+| On this Mac | A download from the model menu or Settings. Needs Apple silicon | LFM3-VL 2B, Ternary Bonsai 2 2B and 4B, Ministral 3 3B |
 
 The ChatGPT sign-in follows OpenAI's [program for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source).
 You can review or limit what Vistazo uses in [ChatGPT › Usage](https://chatgpt.com/settings/usage).
@@ -82,10 +83,25 @@ Measured on an M1 with 8 GB, loading the model for every question:
 | LFM3-VL 2B | 1.6 GB | 2.5 s | 5.8 s | 45 tokens/s | 2.5 GB |
 | Ternary Bonsai 2 2B | 1.2 GB | 2.5 s | 6.1 s | 73 tokens/s | 2.2 GB |
 | Ternary Bonsai 2 4B | 1.9 GB | 4.3 s | 9.5 s | 35 tokens/s | 2.9 GB |
+| Ministral 3 3B (GGUF) | 2.6 GB | 6.3 s | 9.3 s | 23 tokens/s | 3.5 GB |
 
 The first question after a while is slower, from 8 to 23 seconds here, until macOS has the file in
-memory. All three read text well. Bonsai 4B reasons best, and the 2B got a simple count wrong. LFM3-VL has
-[its own license](https://huggingface.co/LiquidAI/LFM3-VL-2B); the Bonsai models use Apache 2.0.
+memory. All of them read text well. Ministral gave the best explanation of a compiler error, then
+Bonsai 4B; Bonsai 2B got a simple count wrong. LFM3-VL has
+[its own license](https://huggingface.co/LiquidAI/LFM3-VL-2B); the others use Apache 2.0.
+
+llama.cpp is not part of the app: Vistazo downloads it from its official releases (17 MB) with the first
+GGUF model, checks its SHA-256, and deletes it with the last one.
+
+New models arrive with new versions of Vistazo. To add one, write its entry in
+[`LocalCatalog.swift`](Sources/Vistazo/AI/LocalCatalog.swift), download it and check that it reads a
+capture:
+
+```sh
+VISTAZO_LOCAL_HELPER=$PWD/build/Vistazo.app/Contents/Helpers/vistazo-mlx.app/Contents/MacOS/vistazo-mlx \
+VISTAZO_LOCAL_MODELS="$HOME/Library/Application Support/Vistazo/Models" \
+swift test --filter realModels
+```
 
 ## Keys
 

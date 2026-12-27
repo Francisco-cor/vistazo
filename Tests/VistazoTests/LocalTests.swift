@@ -5,7 +5,7 @@ import Testing
 
 /// The helper is replaced by a script, except in the test that is opt-in.
 @Suite struct LocalRunnerTests {
-    private let model = LocalModels.catalog[0].model
+    private let model = LocalModel.catalog[0].model
     private let image = ImageAttachment(mimeType: "image/png", data: Data("picture".utf8))
     private let question = [ChatMessage(role: .user, text: "What is this?")]
 
@@ -46,6 +46,31 @@ import Testing
         await #expect(throws: AIError.noLocalHelper) { try await ask(LocalRunner(helper: URL(filePath: "/none"))) }
     }
 
+    @Test func aBrokenLlamaServerIsReported() async throws {
+        let ministral = try #require(LocalModel.catalog.first { $0.engine == .llama })
+        let engine = LlamaEngine(root: URL.temporaryDirectory.appending(path: "VistazoEngines-\(UUID().uuidString)"))
+        try FileManager.default.createDirectory(at: engine.folder, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: runner("exit 1").helper, to: engine.server)
+        let r = LocalRunner(llama: engine)
+        await #expect(throws: AIError.localStopped) { for try await _ in r.stream(ministral.model, messages: question, image: image) {} }
+    }
+
+    @Test func llamaServerAnswersAreRead() throws {
+        let line = #"data: {"choices":[{"delta":{},"finish_reason":"stop"}],"timings":{"predicted_per_second":23.5}}"#
+        #expect(try WireFormat.events(.local, line: line) == [.end(nil)])
+        #expect(WireFormat.llamaSpeed(line) == 23.5)
+        #expect(WireFormat.llamaSpeed("data: [DONE]") == nil)
+    }
+
+    @Test func theCatalogIsWellFormed() {
+        #expect(Set(LocalModel.catalog.map(\.id)).count == LocalModel.catalog.count)
+        for m in LocalModel.catalog {
+            #expect(m.sources.allSatisfy { $0.revision.count == 40 }, "\(m.name) needs an exact revision")
+            let files = m.sources.flatMap { $0.files ?? [] }
+            #expect(m.engine == .mlx ? files.isEmpty : files.count == 2 && files[1].contains("mmproj"), "\(m.name)")
+        }
+    }
+
     @Test func stoppingEndsTheProcessAndLetsTheNextOneIn() async throws {
         let slow = try runner(#"cat >/dev/null; echo "{\"text\":\"$$\"}"; exec sleep 60"#)
         var pid: pid_t = 0
@@ -62,8 +87,8 @@ import Testing
     }
 
     /// VISTAZO_LOCAL_HELPER=…/vistazo-mlx VISTAZO_LOCAL_MODELS=folder swift test --filter realModels
-    @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_LOCAL_HELPER"] != nil), arguments: LocalModels.catalog)
-    func realModels(item: LocalModels.Item) async throws {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_LOCAL_HELPER"] != nil), arguments: LocalModel.catalog.filter { m in ProcessInfo.processInfo.environment["VISTAZO_LIVE_MODEL"].map { $0 == m.id } ?? true })
+    func realModels(item: LocalModel) async throws {
         let env = ProcessInfo.processInfo.environment
         let r = LocalRunner(helper: URL(filePath: env["VISTAZO_LOCAL_HELPER"]!), folder: URL(filePath: env["VISTAZO_LOCAL_MODELS"]!))
         let image = try #require(await ImageFile.attachment(CanvasTests.wallpaper(1200, 800)))
@@ -85,7 +110,7 @@ extension NetworkTests {
 @MainActor @Suite(.serialized) struct LocalDownloadTests {
     private let folder = URL.temporaryDirectory.appending(path: "VistazoModels-\(UUID().uuidString)")
     private let settings = AppSettings(defaults: UserDefaults(suiteName: "VistazoTests-\(UUID().uuidString)")!)
-    private let item = LocalModels.catalog[0]
+    private let item = LocalModel.catalog[0]
 
     private func download(sha: String) async throws -> LocalModels {
         FakeServer.reply = { r in
@@ -94,7 +119,8 @@ extension NetworkTests {
             }
             return (200, r.url!.lastPathComponent == "config.json" ? "{}" : "weights")
         }
-        let local = LocalModels(settings: settings, folder: folder, session: FakeServer.client.session)
+        let local = LocalModels(settings: settings, offered: [item], folder: folder, session: FakeServer.client.session)
+        local.notifies = false
         #expect(settings.models(.local).isEmpty)
         local.download(item)
         for _ in 0..<200 where local.progress[item.id] != nil { try await Task.sleep(for: .milliseconds(20)) }
@@ -113,6 +139,36 @@ extension NetworkTests {
         #expect(settings.models(.local).isEmpty)
         local.delete(item)
         #expect(!settings[.local].hasKey && local.installed.isEmpty)
+    }
+
+    /// llama.cpp comes with the first GGUF model and leaves with the last one.
+    @Test func theEngineComesAndGoesWithItsModels() async throws {
+        let work = URL.temporaryDirectory.appending(path: "VistazoTar-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: work.appending(path: "llama"), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: work.appending(path: "llama/llama-server"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: work.appending(path: "llama/llama-server").path)
+        // FakeServer answers with text, so the archive is a tar without compression, which tar also reads.
+        let tar = try Process.run(URL(filePath: "/usr/bin/tar"), arguments: ["--format", "ustar", "-cf", work.appending(path: "a.tar").path, "-C", work.path, "llama"])
+        tar.waitUntilExit()
+        let archive = try String(contentsOf: work.appending(path: "a.tar"), encoding: .utf8)
+        let sha = SHA256.hash(data: Data(archive.utf8)).map { String(format: "%02x", $0) }.joined()
+        let gguf = LocalModel(id: "m", name: "M", engine: .llama, bytes: 2, sources: [.init(repository: "a/b", revision: "r", files: ["m.gguf"])])
+        FakeServer.reply = { r in
+            if r.url!.host() == "github.com" { return (200, archive) }
+            return (200, r.url!.path.hasPrefix("/api/") ? #"{"siblings":[{"rfilename":"m.gguf","size":2},{"rfilename":"other.gguf","size":2}]}"# : "ok")
+        }
+        for (hash, works) in [("00", false), (sha, true)] {
+            let engine = LlamaEngine(sha256: hash, root: folder.appending(path: "engines"), session: FakeServer.client.session)
+            let local = LocalModels(settings: settings, offered: [gguf], folder: folder.appending(path: "models"), session: FakeServer.client.session, llama: engine)
+            local.notifies = false
+            local.download(gguf)
+            for _ in 0..<200 where local.progress["m"] != nil { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(engine.isInstalled == works && local.installed.isEmpty != works && (local.error == nil) == works)
+            guard works else { continue }
+            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "models/m").path) == ["m.gguf"])
+            local.delete(gguf)
+            #expect(!engine.isInstalled)
+        }
     }
 
     @Test func aDamagedFileIsNotKept() async throws {

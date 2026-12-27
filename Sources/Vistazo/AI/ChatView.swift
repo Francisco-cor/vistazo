@@ -53,6 +53,7 @@ struct ChatView: View {
             HStack {
                 Text("Connect a provider to keep asking.").foregroundStyle(.secondary)
                 Spacer()
+                LocalDownloadMenu(local: .shared).fixedSize()
                 Button("Open Settings", action: openSettings)
             }
             .padding(12)
@@ -64,7 +65,7 @@ struct ChatView: View {
                     .focused($focused)
                     .onSubmit(send)
                 HStack {
-                    ModelPicker(settings: settings).fixedSize()
+                    ModelPicker(settings: settings, local: .shared, openSettings: openSettings).fixedSize()
                     PlanNotice(settings: settings)
                     Spacer()
                     if session.isAnswering {

@@ -12,7 +12,7 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         case .chatgpt: String(localized: "ChatGPT plan")
         case .deepseek: "DeepSeek"
         case .opencodeGo: "OpenCode Go"
-        case .local: String(localized: "On this Mac (MLX)")
+        case .local: String(localized: "On this Mac")
         case .anthropic: "Anthropic (Claude)"
         case .google: "Google (Gemini)"
         }

@@ -90,13 +90,20 @@
 "OpenCode Go is meant for coding agents, and OpenCode watches for other kinds of traffic. Check that this use suits your plan." = "OpenCode Go está pensado para agentes de código y OpenCode vigila otros tipos de tráfico. Comprueba que este uso encaja con tu plan.";
 
 /* Models on this Mac */
-"On this Mac (MLX)" = "En este Mac (MLX)";
+"On this Mac" = "En este Mac";
+"Download a local model" = "Descargar un modelo local";
+"Downloading a model" = "Descargando un modelo";
+"Downloading… %@" = "Descargando… %@";
+"Cancel %@ (%@)" = "Cancelar %1$@ (%2$@)";
+"Manage models…" = "Gestionar modelos…";
+"%@ is ready" = "%@ está listo";
+"%@ could not be downloaded" = "No se pudo descargar %@";
 "The capture and the question do not leave this Mac. The model is loaded when you ask and leaves the memory when it finishes." = "La captura y la pregunta no salen de este Mac. El modelo se carga al preguntar y libera la memoria al terminar.";
 "Models" = "Modelos";
 "Download" = "Descargar";
 "Delete" = "Eliminar";
 "Show in the menu" = "Mostrar en el menú";
-"They come from Hugging Face. Small models make more mistakes than the ones from the providers." = "Vienen de Hugging Face. Los modelos pequeños se equivocan más que los de los proveedores.";
+"They come from Hugging Face, and new versions of Vistazo add more. Small models make more mistakes than the ones from the providers." = "Vienen de Hugging Face y las próximas versiones de Vistazo añadirán más. Los modelos pequeños se equivocan más que los de los proveedores.";
 "This build of Vistazo cannot run models on the Mac. It needs Apple silicon and the MLX helper." = "Esta compilación de Vistazo no puede usar modelos en el Mac. Hace falta un chip de Apple y el programa auxiliar de MLX.";
 "The model stopped before finishing. The Mac may not have enough free memory." = "El modelo se detuvo antes de terminar. Puede que el Mac no tenga suficiente memoria libre.";
 "A downloaded file is damaged. Try again." = "Un archivo descargado está dañado. Inténtalo de nuevo.";

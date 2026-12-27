@@ -40,13 +40,7 @@ enum WireFormat {
             path = model.provider == .deepseek ? "chat/completions" : "openai/v1/chat/completions"
             body = [
                 "model": model.model, "stream": true,
-                "messages": [["role": "system", "content": instructions]] + messages.enumerated().map { i, m -> JSON in
-                    guard i == firstUser else { return ["role": m.role.rawValue, "content": m.text] }
-                    return ["role": "user", "content": [
-                        ["type": "image_url", "image_url": ["url": "data:\(image.mimeType);base64,\(base64)"]],
-                        ["type": "text", "text": m.text],
-                    ] as [JSON]]
-                },
+                "messages": completionMessages(messages, image),
             ]
         case .local: throw AIError.noLocalHelper
         case .anthropic:
@@ -146,7 +140,7 @@ enum WireFormat {
         guard let json = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? JSON else { throw AIError.badResponse }
 
         switch provider {
-        case .deepseek, .opencodeGo:
+        case .deepseek, .opencodeGo, .local:
             if json["error"] != nil { throw AIError.provider(errorMessage(json) ?? String(localized: "The provider could not answer.")) }
             guard let choice = (json["choices"] as? [JSON])?.first else { return [] }
             var out: [Event] = []
@@ -160,7 +154,6 @@ enum WireFormat {
             default: out.append(.end(nil))
             }
             return out
-        case .local: return []
         case .openai, .chatgpt:
             switch json["type"] as? String {
             case "response.output_text.delta", "response.refusal.delta":
@@ -207,6 +200,38 @@ enum WireFormat {
             }
             return out
         }
+    }
+
+    /// The format of Chat Completions, which several providers and llama.cpp share.
+    private static func completionMessages(_ messages: [ChatMessage], _ image: ImageAttachment) -> [JSON] {
+        let firstUser = messages.firstIndex { $0.role == .user }
+        return [["role": "system", "content": instructions]] + messages.enumerated().map { i, m -> JSON in
+            guard i == firstUser else { return ["role": m.role.rawValue, "content": m.text] }
+            return ["role": "user", "content": [
+                ["type": "image_url", "image_url": ["url": "data:\(image.mimeType);base64,\(image.data.base64EncodedString())"]],
+                ["type": "text", "text": m.text],
+            ] as [JSON]]
+        }
+    }
+
+    /// A question for llama.cpp's server on this Mac.
+    static func local(_ model: String, key: String, messages: [ChatMessage], image: ImageAttachment, base: URL) throws -> URLRequest {
+        var r = URLRequest(url: base.appending(path: "v1/chat/completions"))
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        r.httpBody = try JSONSerialization.data(withJSONObject: [
+            "model": model, "stream": true, "max_tokens": 1024, "temperature": 0.2, "repeat_penalty": 1.05,
+            "chat_template_kwargs": ["enable_thinking": false], "messages": completionMessages(messages, image),
+        ] as JSON)
+        return r
+    }
+
+    /// Tokens per second, which llama.cpp adds to the end of the answer.
+    static func llamaSpeed(_ line: String) -> Double? {
+        guard line.hasPrefix("data:"), line.contains("\"timings\""),
+              let json = try? JSONSerialization.jsonObject(with: Data(line.dropFirst(5).utf8)) as? JSON else { return nil }
+        return (json["timings"] as? JSON)?["predicted_per_second"] as? Double
     }
 
     static func errorMessage(_ json: JSON) -> String? {

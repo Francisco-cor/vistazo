@@ -120,7 +120,7 @@ struct ProvidersSettings: View {
                 .font(.callout).foregroundStyle(.secondary)
             }
             if provider == .local {
-                if LocalRunner().isAvailable { LocalSection(settings: settings, local: .shared) } else {
+                if !LocalModels.shared.offered.isEmpty { LocalSection(settings: settings, local: .shared) } else {
                     Text(AIError.noLocalHelper.localizedDescription).foregroundStyle(.secondary)
                 }
             } else {
@@ -235,7 +235,7 @@ struct LocalSection: View {
 
     var body: some View {
         Section {
-            ForEach(LocalModels.catalog) { item in
+            ForEach(local.offered) { item in
                 LabeledContent {
                     if let done = local.progress[item.id] {
                         ProgressView(value: done).frame(width: 90)
@@ -253,12 +253,12 @@ struct LocalSection: View {
                     }
                 } label: {
                     Link(item.name, destination: item.page)
-                    Text(item.bytes.formatted(.byteCount(style: .file)))
+                    Text(verbatim: "\(item.size) · \(item.engine == .mlx ? "MLX" : "GGUF")")
                 }
             }
             if let error = local.error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
         } header: { Text("Models") } footer: {
-            Text("They come from Hugging Face. Small models make more mistakes than the ones from the providers.")
+            Text("They come from Hugging Face, and new versions of Vistazo add more. Small models make more mistakes than the ones from the providers.")
                 .font(.callout).foregroundStyle(.secondary)
         }
     }

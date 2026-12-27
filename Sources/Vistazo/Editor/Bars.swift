@@ -171,13 +171,14 @@ struct ActionsBar: View {
             HStack {
                 Text("Connect an AI provider to ask about your captures.").font(.callout)
                 Spacer()
+                LocalDownloadMenu(local: .shared).fixedSize()
                 Button("Open Settings") { model.perform(.openSettings) }
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 3)
         } else {
             HStack(spacing: 8) {
-                ModelPicker(settings: settings).fixedSize()
+                ModelPicker(settings: settings, local: .shared) { model.perform(.openSettings) }.fixedSize()
                 TextField("Ask something about this capture…", text: $model.question, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...4)
@@ -231,11 +232,55 @@ struct PlanNotice: View {
     }
 }
 
+/// For when there is no model to ask yet: a local one needs no account.
+struct LocalDownloadMenu: View {
+    @ObservedObject var local: LocalModels
+
+    var body: some View {
+        if !local.notInstalled.isEmpty {
+            Menu { LocalDownloads(local: local) } label: {
+                if let done = local.overallProgress {
+                    Text("Downloading… \(LocalDownloads.percent(done))")
+                } else {
+                    Text("Download a local model")
+                }
+            }
+        }
+    }
+}
+
+/// The models of the catalog that are not on this Mac, as menu items.
+struct LocalDownloads: View {
+    static func percent(_ part: Double) -> String { part.formatted(.percent.precision(.fractionLength(0))) }
+    @ObservedObject var local: LocalModels
+
+    var body: some View {
+        ForEach(local.notInstalled) { item in
+            if let done = local.progress[item.id] {
+                Button("Cancel \(item.name) (\(Self.percent(done)))") { local.cancel(item) }
+            } else {
+                Button { local.download(item) } label: { Text(verbatim: "\(item.name) · \(item.size)") }
+            }
+        }
+    }
+}
+
 /// Menu with the models that are switched on, grouped by provider.
 struct ModelPicker: View {
     @ObservedObject var settings: AppSettings
+    @ObservedObject var local: LocalModels
+    var openSettings: () -> Void
 
     var body: some View {
+        HStack(spacing: 6) {
+            menu
+            if let done = local.overallProgress {
+                ProgressView(value: done).progressViewStyle(.circular).controlSize(.small).help("Downloading a model")
+            }
+        }
+    }
+
+    private var menu: some View {
         Menu {
             ForEach(Provider.allCases) { provider in
                 let models = settings.models(provider)
@@ -249,6 +294,11 @@ struct ModelPicker: View {
                     }
                 }
             }
+            Divider()
+            if !local.notInstalled.isEmpty {
+                Menu("Download a local model") { LocalDownloads(local: local) }
+            }
+            Button("Manage models…", action: openSettings)
         } label: {
             Text(settings.currentModel?.name ?? String(localized: "No model"))
         }
