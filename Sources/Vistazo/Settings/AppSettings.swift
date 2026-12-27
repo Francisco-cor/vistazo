@@ -60,7 +60,7 @@ final class AppSettings: ObservableObject {
 
     subscript(p: Provider) -> ProviderState {
         get {
-            states[p.rawValue] ?? ProviderState(available: p.suggestedModels, enabled: Set(p.suggestedModels.map(\.id)))
+            states[p.rawValue] ?? ProviderState(available: p.suggestedModels, enabled: Set(p.suggestedModels.filter { $0.trainsOnData != true }.map(\.id)))
         }
         set { states[p.rawValue] = newValue }
     }
@@ -79,7 +79,7 @@ final class AppSettings: ObservableObject {
         var s = self[p]
         s.available = available
         s.enabled.formIntersection(available.map(\.id))
-        if s.enabled.isEmpty { s.enabled = Set(available.prefix(3).map(\.id)) }
+        if s.enabled.isEmpty { s.enabled = Set(available.filter { $0.trainsOnData != true }.prefix(3).map(\.id)) }
         self[p] = s
     }
 

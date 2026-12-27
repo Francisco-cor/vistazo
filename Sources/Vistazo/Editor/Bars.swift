@@ -295,14 +295,14 @@ struct ModelPicker: View {
             }
             Button("Manage models…", action: openSettings)
         } label: {
-            Text(settings.currentModel?.name ?? String(localized: "No model"))
+            Text(settings.currentModel?.menuName ?? String(localized: "No model"))
         }
         .accessibilityLabel("Model")
     }
 
     private func items(_ models: [AIModel]) -> some View {
         ForEach(models) { model in
-            Toggle(model.name, isOn: Binding(
+            Toggle(model.menuName, isOn: Binding(
                 get: { settings.currentModel == model }, set: { _ in settings.modelID = model.id }
             ))
         }

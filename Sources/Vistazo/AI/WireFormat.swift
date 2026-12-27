@@ -14,7 +14,7 @@ enum WireFormat {
     // MARK: Requests
 
     static func chat(_ model: AIModel, key: String, messages: [ChatMessage], image: ImageAttachment,
-                     conversation: UUID = UUID(), base: URL? = nil) throws -> URLRequest {
+                     conversation: UUID = UUID(), recognized: String? = nil, base: URL? = nil) throws -> URLRequest {
         let base = base ?? model.provider.baseURL
         let base64 = image.data.base64EncodedString()
         let firstUser = messages.firstIndex { $0.role == .user }
@@ -40,7 +40,7 @@ enum WireFormat {
             path = model.provider == .deepseek ? "chat/completions" : "openai/v1/chat/completions"
             body = [
                 "model": model.model, "stream": true,
-                "messages": completionMessages(messages, image),
+                "messages": completionMessages(messages, image, recognized: recognized),
             ]
         case .local: throw AIError.noLocalHelper
         case .anthropic:
@@ -203,10 +203,20 @@ enum WireFormat {
     }
 
     /// The format of Chat Completions, which several providers and llama.cpp share.
-    private static func completionMessages(_ messages: [ChatMessage], _ image: ImageAttachment) -> [JSON] {
+    private static func completionMessages(_ messages: [ChatMessage], _ image: ImageAttachment, recognized: String? = nil) -> [JSON] {
         let firstUser = messages.firstIndex { $0.role == .user }
         return [["role": "system", "content": instructions]] + messages.enumerated().map { i, m -> JSON in
             guard i == firstUser else { return ["role": m.role.rawValue, "content": m.text] }
+            if let recognized {
+                return ["role": "user", "content": """
+                    You cannot see the capture. This is the text recognised in it, without its layout or drawings:
+                    <capture>
+                    \(recognized)
+                    </capture>
+
+                    \(m.text)
+                    """]
+            }
             return ["role": "user", "content": [
                 ["type": "image_url", "image_url": ["url": "data:\(image.mimeType);base64,\(image.data.base64EncodedString())"]],
                 ["type": "text", "text": m.text],
@@ -285,9 +295,10 @@ enum WireFormat {
         case .opencodeGo:
             guard let list = json["data"] as? [JSON] else { throw AIError.badResponse }
             return list.compactMap { m in
-                guard let id = m["id"] as? String, m["type"] as? String == "chat",
-                      ((m["modalities"] as? JSON)?["input"] as? [String] ?? []).contains(where: { $0.hasPrefix("image") }) else { return nil }
-                return AIModel(provider: .opencodeGo, model: id, name: m["name"] as? String ?? id)
+                guard let id = m["id"] as? String, m["type"] as? String == "chat" else { return nil }
+                let sees = ((m["modalities"] as? JSON)?["input"] as? [String] ?? []).contains { $0.hasPrefix("image") }
+                return AIModel(provider: .opencodeGo, model: id, name: m["name"] as? String ?? id, textOnly: sees ? nil : true,
+                               trainsOnData: (m["go"] as? JSON)?["training"] as? Bool == true ? true : nil)
             }
         case .anthropic:
             guard let list = json["data"] as? [JSON] else { throw AIError.badResponse }
@@ -331,7 +342,12 @@ struct AIClient {
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let request = try WireFormat.chat(model, key: key, messages: messages, image: image, conversation: conversation, base: base)
+                    var recognized: String?
+                    if model.textOnly == true {
+                        guard let picture = ImageFile.load(image.data) else { throw AIError.badImage }
+                        recognized = try await TextRecognition.read(picture)
+                    }
+                    let request = try WireFormat.chat(model, key: key, messages: messages, image: image, conversation: conversation, recognized: recognized, base: base)
                     let (bytes, response) = try await session.bytes(for: request)
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200..<300).contains(status) else {

@@ -158,6 +158,12 @@ private struct ProviderSection: View {
                 )) {
                     Text(model.name)
                     if model.name != model.model { Text(model.model).font(.caption).foregroundStyle(.secondary) }
+                    if model.textOnly == true {
+                        Text("Does not see the image, only the text macOS recognises in it").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if model.trainsOnData == true {
+                        Text("It is free because it trains with what you send").font(.caption).foregroundStyle(.orange)
+                    }
                 }
             }
         } header: {

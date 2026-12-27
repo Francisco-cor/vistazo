@@ -89,6 +89,11 @@
 "Go back to Vistazo to see what happened." = "Vuelve a Vistazo para ver qué pasó.";
 "OpenCode Go is meant for coding agents, and OpenCode watches for other kinds of traffic. Check that this use suits your plan." = "OpenCode Go está pensado para agentes de código y OpenCode vigila otros tipos de tráfico. Comprueba que este uso encaja con tu plan.";
 
+/* OpenCode Go */
+"%@ (text only)" = "%@ (solo texto)";
+"Does not see the image, only the text macOS recognises in it" = "No ve la imagen, solo el texto que macOS reconoce en ella";
+"It is free because it trains with what you send" = "Es gratis porque entrena con lo que envías";
+
 /* Models on this Mac */
 "On this Mac" = "En este Mac";
 "Download a local model" = "Descargar un modelo local";

@@ -44,42 +44,12 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
 
     /// Shown before the first refresh; after that the list comes from the provider.
     var suggestedModels: [AIModel] {
+        if self == .opencodeGo { return Self.goModels }
         let list: [(String, String)] = switch self {
         case .openai, .chatgpt: [("gpt-6.3-astra", "GPT-6.3 Astra"), ("gpt-6.2-sol", "GPT-6.2 Sol"), ("gpt-6.1-terra", "GPT-6.1 Terra"), ("gpt-6-luna", "GPT-6 Luna")]
         // The only DeepSeek model that looks at images.
         case .deepseek: [("deepseek-flash", "DeepSeek V4.1 Flash")]
-        // Every Go model that sees images, on 27 December 2026.
-        case .opencodeGo: [
-            ("deepseek-v4.1-flash", "DeepSeek V4.1 Flash 1214"),
-            ("grok-4.7", "Grok 4.7"),
-            ("glm-5.3-flash", "GLM-5.3-Flash"),
-            ("gpt-5.6-luna", "GPT-5.6 Luna"),
-            ("gpt-6-luna", "GPT-6 Luna"),
-            ("claude-haiku-5-5", "Claude Haiku 5.5"),
-            ("kimi-k3", "Kimi K3"),
-            ("mimo-v2.6-flash", "MiMo-V2.6-Flash"),
-            ("mimo-v2.6-pro", "MiMo-V2.6-Pro"),
-            ("minimax-m3", "MiniMax-M3"),
-            ("minimax-m3.1-flash", "MiniMax M3.1 Flash"),
-            ("qwen3.8-max", "Qwen3.8 Max"),
-            ("qwen3.8-flash", "Qwen3.8 Flash"),
-            ("qwen3.7-plus", "Qwen3.7 Plus"),
-            ("kimi-k3.1-pro", "Kimi K3.1 Pro"),
-            ("gemini-4-argon", "Gemini 4 Argon"),
-            ("hy4", "Hy4"),
-            ("qwen4-max", "Qwen4 Max"),
-            ("longcat-2.5", "LongCat-2.5"),
-            ("step-5", "Step 5"),
-            ("hy4-flash", "Hy4.1 flash"),
-            ("glm-5.4", "GLM-5.4"),
-            ("minimax-m4", "MiniMax M4"),
-            ("muse-ember-1.1", "Muse Ember 1.1"),
-            ("deepseek-v4.1-flash-fast", "DeepSeek V4.1 Flash 1214 Fast"),
-            ("kimi-k3.1-pro-fast", "Kimi K3.1 Pro Fast"),
-            ("kimi-k3.2-flash", "Kimi K3.2 Flash"),
-            ("subq-savant-1.4", "SubQ Savant 1.4"),
-            ("subq-savant-1.5", "SubQ Savant 1.5"),
-        ]
+        case .opencodeGo: []
         // Only what is downloaded.
         case .local: []
         case .anthropic: [("claude-opus-5-6", "Claude Opus 5.6"), ("claude-sonnet-5-6", "Claude Sonnet 5.6"), ("claude-haiku-5-5", "Claude Haiku 5.5")]
@@ -88,13 +58,57 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         }
         return list.map { AIModel(provider: self, model: $0.0, name: $0.1) }
     }
+
+    /// The models that https://opencode.ai/go announced on 27 December 2026. "Refresh list" brings
+    /// the current ones.
+    private static let goModels: [AIModel] = [
+        .init(provider: .opencodeGo, model: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash 1214"),
+        .init(provider: .opencodeGo, model: "deepseek-v4-pro", name: "DeepSeek V4 Pro", textOnly: true),
+        .init(provider: .opencodeGo, model: "glm-5.3", name: "GLM-5.3", textOnly: true),
+        .init(provider: .opencodeGo, model: "grok-4.7", name: "Grok 4.7"),
+        .init(provider: .opencodeGo, model: "glm-5.3-flash", name: "GLM-5.3-Flash"),
+        .init(provider: .opencodeGo, model: "gpt-5.6-luna", name: "GPT-5.6 Luna"),
+        .init(provider: .opencodeGo, model: "gpt-6-luna", name: "GPT-6 Luna"),
+        .init(provider: .opencodeGo, model: "claude-haiku-5-5", name: "Claude Haiku 5.5"),
+        .init(provider: .opencodeGo, model: "kimi-k3", name: "Kimi K3"),
+        .init(provider: .opencodeGo, model: "mimo-v2.6-flash", name: "MiMo-V2.6-Flash"),
+        .init(provider: .opencodeGo, model: "mimo-v2.6-pro", name: "MiMo-V2.6-Pro"),
+        .init(provider: .opencodeGo, model: "minimax-m3", name: "MiniMax-M3"),
+        .init(provider: .opencodeGo, model: "minimax-m3.1-flash", name: "MiniMax M3.1 Flash"),
+        .init(provider: .opencodeGo, model: "qwen3.8-max", name: "Qwen3.8 Max"),
+        .init(provider: .opencodeGo, model: "qwen3.8-flash", name: "Qwen3.8 Flash"),
+        .init(provider: .opencodeGo, model: "qwen3.7-plus", name: "Qwen3.7 Plus"),
+        .init(provider: .opencodeGo, model: "kimi-k3.1-pro", name: "Kimi K3.1 Pro"),
+        .init(provider: .opencodeGo, model: "iceman-contributor-free", name: "Iceman Contributor Free", textOnly: true, trainsOnData: true),
+        .init(provider: .opencodeGo, model: "gemini-4-argon", name: "Gemini 4 Argon"),
+        .init(provider: .opencodeGo, model: "hy4", name: "Hy4"),
+        .init(provider: .opencodeGo, model: "qwen4-max", name: "Qwen4 Max"),
+        .init(provider: .opencodeGo, model: "longcat-2.5", name: "LongCat-2.5"),
+        .init(provider: .opencodeGo, model: "step-5", name: "Step 5"),
+        .init(provider: .opencodeGo, model: "hy4-flash", name: "Hy4.1 flash"),
+        .init(provider: .opencodeGo, model: "beam-contributor", name: "Beam Contributor", textOnly: true, trainsOnData: true),
+        .init(provider: .opencodeGo, model: "glm-5.4", name: "GLM-5.4"),
+        .init(provider: .opencodeGo, model: "minimax-m4", name: "MiniMax M4"),
+        .init(provider: .opencodeGo, model: "muse-ember-1.1", name: "Muse Ember 1.1"),
+        .init(provider: .opencodeGo, model: "deepseek-v4.1-flash-fast", name: "DeepSeek V4.1 Flash 1214 Fast"),
+        .init(provider: .opencodeGo, model: "glm-5.3-fast", name: "GLM-5.3 Fast", textOnly: true),
+        .init(provider: .opencodeGo, model: "kimi-k3.1-pro-fast", name: "Kimi K3.1 Pro Fast"),
+        .init(provider: .opencodeGo, model: "kimi-k3.2-flash", name: "Kimi K3.2 Flash"),
+        .init(provider: .opencodeGo, model: "subq-savant-1.4", name: "SubQ Savant 1.4"),
+        .init(provider: .opencodeGo, model: "subq-savant-1.5", name: "SubQ Savant 1.5"),
+    ]
 }
 
 struct AIModel: Codable, Hashable, Identifiable {
     var provider: Provider
     var model: String
     var name: String
+    /// It does not see images, so it gets the text that macOS recognises in the capture.
+    var textOnly: Bool?
+    /// The provider says that it trains with what is sent to this model.
+    var trainsOnData: Bool?
     var id: String { "\(provider.rawValue)/\(model)" }
+    var menuName: String { textOnly == true ? String(localized: "\(name) (text only)") : name }
 }
 
 struct ImageAttachment: Equatable {

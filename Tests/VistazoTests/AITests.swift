@@ -48,6 +48,13 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
         #expect(messages[2]["content"] as? String == "A door.")
     }
 
+    @Test func textOnlyModelsGetTheRecognizedText() throws {
+        let r = try WireFormat.chat(model(.opencodeGo), key: "KEY", messages: [ChatMessage(role: .user, text: "Total?")],
+                                    image: ImageAttachment(mimeType: "image/png", data: Data("x".utf8)), recognized: "Total 564,22")
+        let body = String(decoding: try #require(r.httpBody), as: UTF8.self)
+        #expect(body.contains("Total 564,22") && body.contains("Total?") && !body.contains("image_url"))
+    }
+
     @Test func anthropic() throws {
         let (r, b) = try body(.anthropic)
         #expect(r.url?.absoluteString == "https://api.anthropic.com/v1/messages")
@@ -135,7 +142,19 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
     }
     @Test func openCodeGo() throws {
         let json = #"{"data":[{"id":"kimi","name":"Kimi","type":"chat","modalities":{"input":["text","image/png"]}},{"id":"glm","name":"GLM","type":"chat","modalities":{"input":["text"]}},{"id":"jev","name":"Jev","type":"decision","modalities":{"input":["text","image/png"]}}]}"#
-        #expect(try WireFormat.parseModels(.opencodeGo, data: Data(json.utf8)).map(\.name) == ["Kimi"])
+        let models = try WireFormat.parseModels(.opencodeGo, data: Data(json.utf8))
+        #expect(models.map(\.name) == ["Kimi", "GLM"] && models.map(\.textOnly) == [nil, true])
+    }
+    @MainActor @Test func goStartsWithTheAnnouncedModels() {
+        let state = AppSettings(defaults: UserDefaults(suiteName: "VistazoTests-\(UUID().uuidString)")!)[.opencodeGo]
+        #expect(state.available.count == 34 && Set(state.available.map(\.id)).count == 34)
+        #expect(state.available.filter { $0.textOnly == true }.count == 5)
+        // Off until the user decides, because they train with the captures.
+        #expect(state.available.filter { !state.enabled.contains($0.id) }.map(\.model) == ["iceman-contributor-free", "beam-contributor"])
+        let settings = AppSettings(defaults: UserDefaults(suiteName: "VistazoTests-\(UUID().uuidString)")!)
+        settings.update(.opencodeGo, available: [AIModel(provider: .opencodeGo, model: "free", name: "Free", trainsOnData: true),
+                                                 AIModel(provider: .opencodeGo, model: "new", name: "New")])
+        #expect(settings[.opencodeGo].enabled == ["opencode-go/new"])
     }
     @Test func onlyTheSelectionIsShown() {
         func offered(_ p: Provider, _ ids: [String]) -> [AIModel] { ids.map { AIModel(provider: p, model: $0, name: $0) } }

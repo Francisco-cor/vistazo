@@ -21,8 +21,11 @@ import Testing
     }
     nonisolated static let providers = Provider.allCases.filter { key($0) != nil }
 
+    /// VISTAZO_LIVE_TEXT_ONLY=1 sends the recognised text instead of the image.
     nonisolated static let models = providers.flatMap { provider in
-        ProcessInfo.processInfo.environment["VISTAZO_LIVE_MODEL"].map { [AIModel(provider: provider, model: $0, name: $0)] }
+        ProcessInfo.processInfo.environment["VISTAZO_LIVE_MODEL"].map {
+            [AIModel(provider: provider, model: $0, name: $0, textOnly: ProcessInfo.processInfo.environment["VISTAZO_LIVE_TEXT_ONLY"] != nil)]
+        }
             ?? provider.suggestedModels
     }
 

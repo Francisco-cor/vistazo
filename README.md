@@ -67,7 +67,7 @@ after every rebuild.
 | Google | API key | Gemini 4 Carbon, Neon and Hydrogen, and Gemini Helium |
 | ChatGPT plan | *Continue with ChatGPT* in the browser | The same four as OpenAI. Uses the allowance or credits of your plan |
 | DeepSeek | API key | DeepSeek V4.1 Flash, the only one that accepts images |
-| OpenCode Go | API key | Those of Go that accept images |
+| OpenCode Go | API key | The 34 [of Go](https://opencode.ai/go). Five do not see images and get the text recognised in the capture |
 | On this Mac | A download from the model menu or Settings. Needs Apple silicon | LFM3-VL 2B, Ternary Bonsai 2 2B and 4B, Ministral 3 3B |
 
 The ChatGPT sign-in follows OpenAI's [program for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source).
