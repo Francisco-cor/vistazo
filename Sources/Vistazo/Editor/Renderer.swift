@@ -106,7 +106,7 @@ final class Renderer {
         let neck = CGPoint(x: a.end.x - cos(angle) * head * 0.8, y: a.end.y - sin(angle) * head * 0.8)
         ctx.strokeLineSegments(between: [a.start, neck])
         ctx.move(to: a.end)
-        for side in [-1.0, 1.0] {
+        for side in [CGFloat(-1), 1] {
             let wing = angle + .pi + side * .pi / 7
             ctx.addLine(to: CGPoint(x: a.end.x + cos(wing) * head, y: a.end.y + sin(wing) * head))
         }
