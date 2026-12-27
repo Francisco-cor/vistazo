@@ -9,12 +9,14 @@ import Tokenizers
 // Ending the process is what frees the model's memory.
 
 struct Question: Decodable {
-    struct Message: Decodable { var role, text: String }
+    struct Message: Decodable {
+        var role, text: String
+        /// Paths of the pictures that go with it.
+        var images: [String]?
+    }
     var model: String
     var instructions: String
     var messages: [Message]
-    /// Path of the capture; goes with the first message.
-    var image: String?
     var maxTokens: Int?
     /// Larger captures are reduced; reading every pixel of a full screen takes too long.
     var maxPixels: Int?
@@ -72,9 +74,8 @@ func answer(_ q: Question) async throws {
     let model = try await factory.loadContainer(from: folder, using: FolderTokenizerLoader())
     let loaded = Date.now.timeIntervalSince(start)
 
-    let images = q.image.map { [UserInput.Image.url(URL(fileURLWithPath: $0))] } ?? []
-    let messages = q.messages.enumerated().map { i, m -> Chat.Message in
-        m.role == "assistant" ? .assistant(m.text) : .user(m.text, images: i == 0 ? images : [])
+    let messages = q.messages.map { m -> Chat.Message in
+        m.role == "assistant" ? .assistant(m.text) : .user(m.text, images: (m.images ?? []).map { .url(URL(fileURLWithPath: $0)) })
     }
     guard let last = messages.last else { return }
     let chat = MLXLMCommon.ChatSession(

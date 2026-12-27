@@ -27,7 +27,7 @@
 "Share" = "Compartir";
 "Open in Preview" = "Abrir en Vista Previa";
 "Ask AI" = "Preguntar a la IA";
-"Ask a model about this capture (⌘↩)" = "Preguntar a un modelo sobre esta captura (⌘↩)";
+"Ask a model about this capture (⌘↩). It stays open in every capture until you press it again." = "Preguntar a un modelo sobre esta captura (⌘↩). Se queda abierto en todas las capturas hasta que lo pulses otra vez.";
 "Ask something about this capture…" = "Pregunta algo sobre esta captura…";
 "Connect an AI provider to ask about your captures." = "Conecta un proveedor de IA para preguntar sobre tus capturas.";
 "Open Settings" = "Abrir Ajustes";
@@ -89,6 +89,17 @@
 "You can close this page." = "Puedes cerrar esta página.";
 "Go back to Vistazo to see what happened." = "Vuelve a Vistazo para ver qué pasó.";
 "OpenCode Go is meant for coding agents, and OpenCode watches for other kinds of traffic. Check that this use suits your plan." = "OpenCode Go está pensado para agentes de código y OpenCode vigila otros tipos de tráfico. Comprueba que este uso encaja con tu plan.";
+
+/* Pictures in a conversation */
+"New capture" = "Nueva captura";
+"Take another capture for this conversation" = "Hacer otra captura para esta conversación";
+"Add images" = "Añadir imágenes";
+"Add images from your files. You can also paste them or drag them here." = "Añade imágenes de tus archivos. También puedes pegarlas o arrastrarlas aquí.";
+"Add to conversation" = "Añadir a la conversación";
+"Remove image" = "Quitar imagen";
+"Image" = "Imagen";
+"A conversation can have up to %lld images." = "Una conversación puede tener hasta %lld imágenes.";
+"Not connected" = "Sin conectar";
 
 /* OpenCode Go */
 "%@ (text only)" = "%@ (solo texto)";

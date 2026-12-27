@@ -13,11 +13,17 @@ enum WireFormat {
 
     // MARK: Requests
 
-    static func chat(_ model: AIModel, key: String, messages: [ChatMessage], image: ImageAttachment,
-                     conversation: UUID = UUID(), recognized: String? = nil, base: URL? = nil) throws -> URLRequest {
+    /// The pictures of each question: the capture goes with the first one.
+    static func pictures(_ messages: [ChatMessage], _ image: ImageAttachment, _ added: AddedImages) -> [[ImageAttachment]] {
+        let first = messages.firstIndex { $0.role == .user }
+        return messages.enumerated().map { i, m in (i == first ? [image] : []) + (added[m.id] ?? []) }
+    }
+
+    /// `recognized` replaces the pictures with their text, by question.
+    static func chat(_ model: AIModel, key: String, messages: [ChatMessage], image: ImageAttachment, added: AddedImages = [:],
+                     conversation: UUID = UUID(), recognized: [UUID: String]? = nil, base: URL? = nil) throws -> URLRequest {
         let base = base ?? model.provider.baseURL
-        let base64 = image.data.base64EncodedString()
-        let firstUser = messages.firstIndex { $0.role == .user }
+        let pictures = pictures(messages, image, added)
         let body: JSON
         let path: String
         var query: [URLQueryItem] = []
@@ -28,19 +34,16 @@ enum WireFormat {
             body = [
                 "model": model.model, "instructions": instructions, "stream": true, "store": false,
                 "input": messages.enumerated().map { i, m -> JSON in
-                    var content: [JSON] = [["type": m.role == .user ? "input_text" : "output_text", "text": m.text]]
-                    if i == firstUser {
-                        content.insert(["type": "input_image", "detail": "auto",
-                                        "image_url": "data:\(image.mimeType);base64,\(base64)"], at: 0)
-                    }
-                    return ["role": m.role.rawValue, "content": content]
+                    let content: [JSON] = pictures[i].map { ["type": "input_image", "detail": "auto", "image_url": dataURL($0)] }
+                    return ["role": m.role.rawValue,
+                            "content": content + [["type": m.role == .user ? "input_text" : "output_text", "text": m.text]]]
                 },
             ]
         case .deepseek, .opencodeGo:
             path = model.provider == .deepseek ? "chat/completions" : "openai/v1/chat/completions"
             body = [
                 "model": model.model, "stream": true,
-                "messages": completionMessages(messages, image, recognized: recognized),
+                "messages": completionMessages(messages, pictures, recognized: recognized),
             ]
         case .local: throw AIError.noLocalHelper
         case .anthropic:
@@ -48,13 +51,10 @@ enum WireFormat {
             var b: JSON = [
                 "model": model.model, "system": instructions, "stream": true, "max_tokens": 32000,
                 "messages": messages.enumerated().map { i, m -> JSON in
-                    var content: [JSON] = [["type": "text", "text": m.text]]
-                    if i == firstUser {
-                        content.insert(["type": "image", "source": [
-                            "type": "base64", "media_type": image.mimeType, "data": base64,
-                        ]], at: 0)
+                    let content: [JSON] = pictures[i].map {
+                        ["type": "image", "source": ["type": "base64", "media_type": $0.mimeType, "data": $0.data.base64EncodedString()]]
                     }
-                    return ["role": m.role.rawValue, "content": content]
+                    return ["role": m.role.rawValue, "content": content + [["type": "text", "text": m.text]]]
                 },
             ]
             if claudeFallback(model.model) { b["fallbacks"] = "default" }
@@ -65,11 +65,8 @@ enum WireFormat {
             body = [
                 "systemInstruction": ["parts": [["text": instructions]]],
                 "contents": messages.enumerated().map { i, m -> JSON in
-                    var parts: [JSON] = [["text": m.text]]
-                    if i == firstUser {
-                        parts.insert(["inlineData": ["mimeType": image.mimeType, "data": base64]], at: 0)
-                    }
-                    return ["role": m.role == .user ? "user" : "model", "parts": parts]
+                    let parts: [JSON] = pictures[i].map { ["inlineData": ["mimeType": $0.mimeType, "data": $0.data.base64EncodedString()]] }
+                    return ["role": m.role == .user ? "user" : "model", "parts": parts + [["text": m.text]]]
                 },
             ]
         }
@@ -203,36 +200,35 @@ enum WireFormat {
     }
 
     /// The format of Chat Completions, which several providers and llama.cpp share.
-    private static func completionMessages(_ messages: [ChatMessage], _ image: ImageAttachment, recognized: String? = nil) -> [JSON] {
-        let firstUser = messages.firstIndex { $0.role == .user }
-        return [["role": "system", "content": instructions]] + messages.enumerated().map { i, m -> JSON in
-            guard i == firstUser else { return ["role": m.role.rawValue, "content": m.text] }
+    private static func dataURL(_ p: ImageAttachment) -> String { "data:\(p.mimeType);base64,\(p.data.base64EncodedString())" }
+
+    private static func completionMessages(_ messages: [ChatMessage], _ pictures: [[ImageAttachment]], recognized: [UUID: String]? = nil) -> [JSON] {
+        [["role": "system", "content": instructions]] + messages.enumerated().map { i, m -> JSON in
+            guard !pictures[i].isEmpty else { return ["role": m.role.rawValue, "content": m.text] }
             if let recognized {
                 return ["role": "user", "content": """
                     You cannot see the capture. This is the text recognised in it, without its layout or drawings:
                     <capture>
-                    \(recognized)
+                    \(recognized[m.id] ?? "")
                     </capture>
 
                     \(m.text)
                     """]
             }
-            return ["role": "user", "content": [
-                ["type": "image_url", "image_url": ["url": "data:\(image.mimeType);base64,\(image.data.base64EncodedString())"]],
-                ["type": "text", "text": m.text],
-            ] as [JSON]]
+            let images: [JSON] = pictures[i].map { ["type": "image_url", "image_url": ["url": dataURL($0)]] }
+            return ["role": "user", "content": images + [["type": "text", "text": m.text]]]
         }
     }
 
     /// A question for llama.cpp's server on this Mac.
-    static func local(_ model: String, key: String, messages: [ChatMessage], image: ImageAttachment, base: URL) throws -> URLRequest {
+    static func local(_ model: String, key: String, messages: [ChatMessage], image: ImageAttachment, added: AddedImages = [:], base: URL) throws -> URLRequest {
         var r = URLRequest(url: base.appending(path: "v1/chat/completions"))
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         r.httpBody = try JSONSerialization.data(withJSONObject: [
             "model": model, "stream": true, "max_tokens": 1024, "temperature": 0.2, "repeat_penalty": 1.05,
-            "chat_template_kwargs": ["enable_thinking": false], "messages": completionMessages(messages, image),
+            "chat_template_kwargs": ["enable_thinking": false], "messages": completionMessages(messages, pictures(messages, image, added)),
         ] as JSON)
         return r
     }
@@ -337,17 +333,25 @@ struct AIClient {
     var local = LocalRunner()
 
     func stream(_ model: AIModel, key: String, messages: [ChatMessage],
-                image: ImageAttachment, conversation: UUID = UUID()) -> AsyncThrowingStream<WireFormat.Event, Error> {
-        if model.provider == .local { return local.stream(model, messages: messages, image: image) }
+                image: ImageAttachment, added: AddedImages = [:], conversation: UUID = UUID()) -> AsyncThrowingStream<WireFormat.Event, Error> {
+        if model.provider == .local { return local.stream(model, messages: messages, image: image, added: added) }
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    var recognized: String?
+                    var recognized: [UUID: String]?
                     if model.textOnly == true {
-                        guard let picture = ImageFile.load(image.data) else { throw AIError.badImage }
-                        recognized = try await TextRecognition.read(picture)
+                        var texts: [UUID: String] = [:]
+                        for (m, pictures) in zip(messages, WireFormat.pictures(messages, image, added)) where !pictures.isEmpty {
+                            var read: [String] = []
+                            for p in pictures {
+                                guard let picture = ImageFile.load(p.data) else { throw AIError.badImage }
+                                read.append(try await TextRecognition.read(picture))
+                            }
+                            texts[m.id] = read.joined(separator: "\n</capture>\n<capture>\n")
+                        }
+                        recognized = texts
                     }
-                    let request = try WireFormat.chat(model, key: key, messages: messages, image: image, conversation: conversation, recognized: recognized, base: base)
+                    let request = try WireFormat.chat(model, key: key, messages: messages, image: image, added: added, conversation: conversation, recognized: recognized, base: base)
                     let (bytes, response) = try await session.bytes(for: request)
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200..<300).contains(status) else {

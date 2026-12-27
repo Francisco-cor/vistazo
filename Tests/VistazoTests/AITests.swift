@@ -48,9 +48,28 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
         #expect(messages[2]["content"] as? String == "A door.")
     }
 
+    @Test(arguments: [Provider.openai, .anthropic, .google, .deepseek, .opencodeGo, .local])
+    func laterPicturesGoWithTheirQuestion(p: Provider) throws {
+        let messages = [ChatMessage(role: .user, text: "One"), ChatMessage(role: .assistant, text: "1"), ChatMessage(role: .user, text: "Two")]
+        let added = [messages[2].id: ["B", "C"].map { ImageAttachment(mimeType: "image/png", data: Data($0.utf8)) }]
+        let first = ImageAttachment(mimeType: "image/png", data: Data("A".utf8))
+        let r = p == .local
+            ? try WireFormat.local("m", key: "K", messages: messages, image: first, added: added, base: URL(string: "http://x")!)
+            : try WireFormat.chat(model(p), key: "K", messages: messages, image: first, added: added)
+        let json = try #require(JSONSerialization.jsonObject(with: r.httpBody!) as? [String: Any])
+        let turns = try #require((json["messages"] ?? json["input"] ?? json["contents"]) as? [[String: Any]]).filter { $0["role"] as? String != "system" }
+        // The base64 of A, B and C, wherever each provider wants it.
+        let found = turns.map { t in
+            let text = String(decoding: try! JSONSerialization.data(withJSONObject: t, options: .withoutEscapingSlashes), as: UTF8.self)
+            return ["QQ==", "Qg==", "Qw=="].filter(text.contains)
+        }
+        #expect(found == [["QQ=="], [], ["Qg==", "Qw=="]])
+    }
+
     @Test func textOnlyModelsGetTheRecognizedText() throws {
-        let r = try WireFormat.chat(model(.opencodeGo), key: "KEY", messages: [ChatMessage(role: .user, text: "Total?")],
-                                    image: ImageAttachment(mimeType: "image/png", data: Data("x".utf8)), recognized: "Total 564,22")
+        let question = ChatMessage(role: .user, text: "Total?")
+        let r = try WireFormat.chat(model(.opencodeGo), key: "KEY", messages: [question],
+                                    image: ImageAttachment(mimeType: "image/png", data: Data("x".utf8)), recognized: [question.id: "Total 564,22"])
         let body = String(decoding: try #require(r.httpBody), as: UTF8.self)
         #expect(body.contains("Total 564,22") && body.contains("Total?") && !body.contains("image_url"))
     }
@@ -260,6 +279,53 @@ extension NetworkTests {
         #expect(s.error == nil && s.conversation.messages.count == 2)
     }
 
+    @Test func addedPicturesAreSentSavedAndKept() async throws {
+        let picture = CanvasTests.wallpaper(40, 30), png = try #require(ImageFile.png(picture))
+        FakeServer.reply = { _ in (500, "") }
+        let s = session()
+        s.send("One")
+        try await settle(s)
+        s.attach(picture)
+        s.attach(picture)
+        s.detach(s.pending[0].id)
+        s.send("Two")
+        #expect(s.pending.isEmpty)
+        try await settle(s)
+        // The question that failed is replaced, but its picture stays.
+        await s.attach(files: [png])
+        FakeServer.reply = { _ in (200, Self.answer) }
+        s.send("Three")
+        try await settle(s)
+        #expect(s.error == nil && s.conversation.messages.map(\.text) == ["Three", "It is a door."])
+        let names = try #require(s.conversation.messages[0].images)
+        #expect(names.count == 2)
+        let store = HistoryStore(folder: folder)
+        let again = SessionPool(settings: settings, history: store).session(for: store.conversations[0])
+        #expect(names.allSatisfy { again.picture($0)?.image.width == 40 } && store.size() > 0)
+        store.delete([s.conversation.id])
+        #expect(store.image(names[0], of: s.conversation.id) == nil)
+
+        await s.attach(files: [Data("not a picture".utf8)])
+        #expect(s.error != nil && s.pending.isEmpty)
+        while s.canAttach { s.attach(picture) }
+        s.attach(picture)
+        #expect(1 + 2 + s.pending.count == ChatSession.maxPictures)
+    }
+
+    @Test func picturesFromBeforeTheHistoryAreSaved() async throws {
+        FakeServer.reply = { _ in (200, Self.answer) }
+        settings.keepHistory = false
+        let s = session()
+        s.attach(CanvasTests.wallpaper(40, 30))
+        s.send("One")
+        try await settle(s)
+        settings.keepHistory = true
+        s.send("Two")
+        try await settle(s)
+        let name = try #require(s.conversation.messages[0].images?.first)
+        #expect(HistoryStore(folder: folder).image(name, of: s.conversation.id) != nil)
+    }
+
     @Test func aCutConnectionIsNotACompleteAnswer() async throws {
         FakeServer.reply = { _ in (200, Self.answer.components(separatedBy: "\n\n")[0] + "\n\n") }
         let s = session()
@@ -337,7 +403,7 @@ extension NetworkTests {
 @Test func spanishIsComplete() throws {
     let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     let spanish = try #require(NSDictionary(contentsOf: root.appending(path: "Resources/es.lproj/Localizable.strings")) as? [String: String])
-    let pattern = try Regex(#"(?:String\(localized: |Text\(|Button\(|Toggle\(|Picker\(|LabeledContent\(|Section\(|Label\(|Link\(|TextField\(|SecureField\(|Toast\.show\(|\.help\(|button\(|note\(|ok\(|accessibilityLabel\(|ContentUnavailableView\(|confirmationDialog\(|prompt: |label\()"((?:[^"\\]|\\.)+)""#)
+    let pattern = try Regex(#"(?:String\(localized: |Text\(|Button\(|Toggle\(|Picker\(|LabeledContent\(|SettingFooter\(|Section\(|Label\(|Link\(|TextField\(|SecureField\(|Toast\.show\(|\.help\(|button\(|note\(|ok\(|accessibilityLabel\(|ContentUnavailableView\(|confirmationDialog\(|prompt: |label\()"((?:[^"\\]|\\.)+)""#)
     var missing: Set<String> = []
     for case let file as URL in FileManager.default.enumerator(at: root.appending(path: "Sources"), includingPropertiesForKeys: nil)! where file.pathExtension == "swift" {
         for match in try String(contentsOf: file, encoding: .utf8).matches(of: pattern) {

@@ -42,6 +42,17 @@ import Testing
         return ctx.makeImage()!
     }
 
+    static func note(_ text: String) -> CGImage {
+        let ctx = CGContext(data: nil, width: 700, height: 260, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(CGColor(srgbRed: 1, green: 0.95, blue: 0.7, alpha: 1))
+        ctx.fill(CGRect(x: 0, y: 0, width: 700, height: 260))
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        (text as NSString).draw(at: CGPoint(x: 60, y: 95), withAttributes: [.font: NSFont.systemFont(ofSize: 64, weight: .bold), .foregroundColor: NSColor.black])
+        NSGraphicsContext.current = nil
+        return ctx.makeImage()!
+    }
+
     private func event(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, clicks: Int = 1) -> NSEvent {
         NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: canvas.bounds.height - y), modifierFlags: [], timestamp: 0,
                            windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1)!
@@ -117,9 +128,12 @@ import Testing
         var cancelled = false
         model.perform = { if case .cancel = $0 { cancelled = true } }
         drag(100, 100, 500, 400)
-        model.isAsking = true
+        model.tool = .rectangle
+        drag(150, 150, 250, 200)
+        model.tool = .move
+        click(150, 175)
         canvas.escape()
-        #expect(!model.isAsking && !cancelled)
+        #expect(model.selectedID == nil && !cancelled)
         canvas.escape()
         #expect(cancelled)
     }
@@ -130,6 +144,101 @@ import Testing
         drag(100, 100, 500, 400)
         click(300, 300, count: 2)
         #expect(accepted)
+    }
+
+    @Test func aCaptureCanBeForAnOpenConversation() throws {
+        var added: CGImage?, ended = false
+        let capture = CaptureSession(captures: [model.capture], wholeScreen: true, settings: Self.settings(), onAsk: { _, _, _, _ in },
+                                     onAttach: { image, _ in added = image }, onSettings: {}, onEnd: { ended = true })
+        let overlay = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible })
+        #expect(overlay.canvas.command("\r", shift: false))
+        #expect(ended && added != nil)
+        withExtendedLifetime(capture) {}
+    }
+
+    /// ⌘V reaches the conversation even while its text field has the keyboard.
+    @Test func picturesCanBePasted() async throws {
+        let board = NSPasteboard.general
+        let before = (board.pasteboardItems ?? []).map { item in item.types.compactMap { t in item.data(forType: t).map { (t, $0) } } }
+        defer {
+            board.clearContents()
+            board.writeObjects(before.map { types in
+                let item = NSPasteboardItem()
+                types.forEach { item.setData($0.1, forType: $0.0) }
+                return item
+            })
+        }
+        let store = HistoryStore(folder: URL.temporaryDirectory.appending(path: "VistazoTests-\(UUID().uuidString)"))
+        let settings = Self.settings()
+        let session = SessionPool(settings: settings, history: store).new(capture: try #require(ImageFile.png(Self.note("A"))))
+        let window = EditablePanel(contentRect: CGRect(x: 0, y: 0, width: 440, height: 560), styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = NSHostingController(rootView: ChatView(session: session, settings: settings) {})
+        window.orderFrontRegardless()
+        window.makeKey()
+        defer { window.orderOut(nil) }
+        try await Task.sleep(for: .milliseconds(400))
+        func paste() -> Bool {
+            window.performKeyEquivalent(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber,
+                                                               context: nil, characters: "v", charactersIgnoringModifiers: "v", isARepeat: false, keyCode: 9)!)
+        }
+        func field(_ v: NSView) -> NSView? { v is NSTextField && (v as! NSTextField).isEditable || v is NSTextView && (v as! NSTextView).isEditable ? v : v.subviews.lazy.compactMap(field).first }
+        window.makeFirstResponder(window.contentView.flatMap(field))
+        #expect(window.firstResponder is NSTextView)
+        board.clearContents()
+        board.setData(ImageFile.png(Self.note("B"))!, forType: .png)
+        #expect(paste())
+        for _ in 0..<100 where session.pending.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(session.pending.count == 1)
+        board.clearContents()
+        board.setString("words", forType: .string)
+        #expect(paste())
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(session.draft == "words" && session.pending.count == 1)
+    }
+
+    @Test func theQuestionBoxStaysAsItWasLeft() async throws {
+        let defaults = UserDefaults(suiteName: "VistazoTests-\(UUID().uuidString)")!
+        AppSettings(defaults: defaults)[.anthropic].hasKey = true
+        var ended = false
+        func capture() throws -> (CaptureSession, CanvasView, EditorModel) {
+            let s = CaptureSession(captures: [model.capture], wholeScreen: true, settings: AppSettings(defaults: defaults),
+                                   onAsk: { _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
+            let canvas = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible }?.canvas)
+            return (s, canvas, canvas.model)
+        }
+        func type(_ text: String, _ canvas: CanvasView) {
+            let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: canvas.window!.windowNumber, context: nil,
+                                     characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: 0)!
+            canvas.window?.firstResponder?.keyDown(with: e)
+        }
+        var (session, canvas, editor) = try capture()
+        #expect(!editor.isAsking)
+        editor.toggleAsking()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(canvas.window?.firstResponder is NSTextView)
+        session.close()
+
+        (session, canvas, editor) = try capture()
+        try await Task.sleep(for: .milliseconds(400))
+        // Open, but the keyboard is still for the capture until the user writes.
+        #expect(editor.isAsking && canvas.window?.firstResponder === canvas)
+        "Why?".forEach { type(String($0), canvas) }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(editor.question == "Why?")
+        ended = false
+        canvas.escape()
+        #expect(editor.isAsking && !ended && canvas.window?.firstResponder === canvas)
+        canvas.escape()
+        #expect(ended)
+
+        (session, canvas, editor) = try capture()
+        #expect(editor.isAsking)
+        editor.toggleAsking()
+        session.close()
+        (session, canvas, editor) = try capture()
+        #expect(!editor.isAsking)
+        session.close()
     }
 
     @Test func readsText() async throws {
@@ -184,7 +293,17 @@ import Testing
             ChatMessage(role: .user, text: "Translate this message"), ChatMessage(role: .assistant, text: "…", model: Provider.google.suggestedModels[2]),
         ]), capture: capture)
         let pool = SessionPool(settings: settings, history: store)
-        try await shoot(ChatView(session: pool.session(for: c), settings: settings) {}.frame(width: 440, height: 560), folder, "4-chat")
+        try await shoot(ChatView(session: pool.session(for: c), settings: settings, takeCapture: {}, openSettings: {}).frame(width: 440, height: 560), folder, "4-chat")
+        let more = pool.new(capture: capture)
+        more.attach(Self.note("Parking 7734"))
+        more.attach(Self.note("Second"))
+        try await shoot(ChatView(session: more, settings: settings, takeCapture: {}, openSettings: {}).frame(width: 440, height: 400), folder, "4-attached")
+        var added = c
+        added.id = UUID()
+        added.messages.append(ChatMessage(role: .user, text: "And this one?", images: ["b.png"]))
+        try store.save(added, capture: capture, images: ["b.png": ImageFile.png(Self.note("Parking 7734"))!])
+        try await shoot(ChatView(session: pool.session(for: added), settings: settings, takeCapture: {}, openSettings: {}).frame(width: 440, height: 560), folder, "4-added")
+        store.delete([added.id])
         try await shoot(HistoryView(history: store, settings: settings, pool: pool) {}.frame(width: 900, height: 560), folder, "5-history")
         try await shoot(GeneralSettings(settings: settings) { _ in }.frame(width: 580, height: 500), folder, "6-general")
         try await shoot(ProvidersSettings(settings: settings).frame(width: 580, height: 500), folder, "7-providers")
@@ -210,7 +329,8 @@ import Testing
             try await Task.sleep(for: .milliseconds(500))
             let page = try #require(tabs.tabViewItems[i].viewController?.view)
             let frame = page.convert(page.bounds, to: nil)
-            #expect(frame.width >= SettingsWindow.size.width && frame.height >= SettingsWindow.size.height, "tab \(i): \(frame)")
+            let size = try #require(tabs.tabViewItems[i].viewController?.preferredContentSize)
+            #expect(size.width == SettingsWindow.width && abs(frame.width - size.width) < 1 && abs(frame.height - size.height) < 1, "tab \(i): \(frame)")
             #expect(window.contentLayoutRect.insetBy(dx: -1, dy: -1).contains(frame), "tab \(i): \(frame) in \(window.contentLayoutRect)")
             if let folder = ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] {
                 try await shoot(window, URL(filePath: folder), "w-\(i)")

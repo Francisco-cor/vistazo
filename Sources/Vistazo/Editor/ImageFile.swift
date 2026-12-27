@@ -14,6 +14,16 @@ enum ImageFile {
         CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
     }
 
+    /// A picture of any kind, upright and not larger than a big screen.
+    static func open(_ data: Data) -> CGImage? {
+        CGImageSourceCreateWithData(data as CFData, nil).flatMap {
+            CGImageSourceCreateThumbnailAtIndex($0, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 5120,
+            ] as CFDictionary)
+        }
+    }
+
     /// Size and format that all the providers accept.
     static func attachment(_ image: CGImage, maxSide: Int = 2560, maxBytes: Int = 3_500_000) -> ImageAttachment? {
         guard let small = resized(image, maxSide: maxSide) else { return nil }

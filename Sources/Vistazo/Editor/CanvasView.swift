@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The frozen screen, the region and the annotations. Handles the mouse and the keyboard.
 final class CanvasView: NSView, NSTextViewDelegate {
-    private let model: EditorModel
+    let model: EditorModel
     private var watcher: AnyCancellable?
     private let toolsBar: BarHost
     private let actionsBar: BarHost
@@ -62,6 +62,8 @@ final class CanvasView: NSView, NSTextViewDelegate {
         subviews.first { $0 is InkView }?.needsDisplay = true
         needsLayout = true
         updateCursor()
+        // The question box had the keyboard and is gone.
+        if !model.isAsking, let window, window.firstResponder === window { window.makeFirstResponder(self) }
     }
 
     // MARK: Bars
@@ -383,8 +385,27 @@ final class CanvasView: NSView, NSTextViewDelegate {
         case 124: nudge(step, 0)
         case 125: nudge(0, step)
         case 126: nudge(0, -step)
-        default: super.keyDown(with: event)
+        default:
+            // With the question box open, typing goes to it.
+            if model.isAsking, model.region != nil, event.modifierFlags.isDisjoint(with: [.command, .control]),
+               let c = event.characters?.unicodeScalars.first ?? event.charactersIgnoringModifiers?.unicodeScalars.first,
+               c.value >= 32, !(0xF700...0xF8FF).contains(c.value), focusQuestion() {
+                window?.firstResponder?.keyDown(with: event)
+            } else { super.keyDown(with: event) }
         }
+    }
+
+    private var questionHasFocus: Bool { model.isAsking && !isEditingText && window?.firstResponder is NSTextView }
+
+    /// Puts the cursor at the end of the question.
+    private func focusQuestion() -> Bool {
+        func field(_ v: NSView) -> NSView? {
+            if (v as? NSTextField)?.isEditable == true || (v as? NSTextView)?.isEditable == true { return v }
+            return v.subviews.lazy.compactMap(field).first
+        }
+        guard let field = field(actionsBar), window?.makeFirstResponder(field) == true, let text = window?.firstResponder as? NSTextView else { return false }
+        text.moveToEndOfDocument(nil)
+        return true
     }
 
     private func nudge(_ dx: CGFloat, _ dy: CGFloat) {
@@ -404,7 +425,13 @@ final class CanvasView: NSView, NSTextViewDelegate {
         case "z": shift ? model.redo() : model.undo()
         case "c": if model.region != nil { model.perform(.copy) }
         case "s": if model.region != nil { model.perform(shift ? .saveAs : .save) }
-        case "\r": if model.region != nil { model.isAsking.toggle() }
+        case "\r":
+            guard model.region != nil else { break }
+            if model.isAttaching { model.perform(.accept) }
+            else if !model.isAsking || questionHasFocus || !focusQuestion() {
+                model.toggleAsking()
+                if !model.isAsking { window?.makeFirstResponder(self) }
+            }
         case ",": model.perform(.openSettings)
         default: return false
         }
@@ -414,7 +441,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
     /// Esc closes one thing at a time.
     func escape() {
         if isEditingText { commitText() }
-        else if model.isAsking { model.isAsking = false; window?.makeFirstResponder(self) }
+        else if questionHasFocus { window?.makeFirstResponder(self) }
         else if model.selectedID != nil { model.select(nil) }
         else { model.perform(.cancel) }
     }

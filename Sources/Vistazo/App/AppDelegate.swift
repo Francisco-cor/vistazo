@@ -74,12 +74,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    private func start(wholeScreen: Bool = false) {
+    /// Another capture for an open conversation. Its window hides so that it does not cover the screen.
+    private func addCapture(to session: ChatSession, from window: NSWindow?) {
+        guard capture == nil, !isStarting else { return }
+        window?.orderOut(nil)
+        start(attachTo: session) { [weak window] in window?.makeKeyAndOrderFront(nil) }
+    }
+
+    private func start(wholeScreen: Bool = false, attachTo session: ChatSession? = nil, onEnd: @escaping () -> Void = {}) {
         // Pressing the shortcut again closes the editor.
         if let capture { return capture.close() }
         guard !isStarting else { return }
         guard ScreenCapture.isAllowed else {
             CGRequestScreenCaptureAccess()
+            onEnd()
             return openSettings()
         }
         isStarting = true
@@ -87,19 +95,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             defer { isStarting = false }
             do {
                 // Lets the menu finish closing so that it is not in the picture.
-                if NSApp.currentEvent?.type == .leftMouseUp { try await Task.sleep(for: .milliseconds(200)) }
+                if session != nil || NSApp.currentEvent?.type == .leftMouseUp { try await Task.sleep(for: .milliseconds(200)) }
                 let displays = try await ScreenCapture.allDisplays()
-                guard !displays.isEmpty else { return NSSound.beep() }
-                edit(displays, wholeScreen: wholeScreen)
-            } catch { alert(error) }
+                guard !displays.isEmpty else { onEnd(); return NSSound.beep() }
+                edit(displays, wholeScreen: wholeScreen, attachTo: session, onEnd: onEnd)
+            } catch { onEnd(); alert(error) }
         }
     }
 
-    private func edit(_ displays: [DisplayCapture], wholeScreen: Bool) {
+    private func edit(_ displays: [DisplayCapture], wholeScreen: Bool, attachTo session: ChatSession? = nil, onEnd: @escaping () -> Void = {}) {
         capture = CaptureSession(captures: displays, wholeScreen: wholeScreen, settings: settings,
                                  onAsk: { [weak self] in self?.ask($0, scale: $1, question: $2, near: $3) },
+                                 onAttach: session.map { session in { session.attach($0, scale: $1) } },
                                  onSettings: { [weak self] in self?.openSettings(tab: 1) },
-                                 onEnd: { [weak self] in self?.capture = nil })
+                                 onEnd: { [weak self] in self?.capture = nil; onEnd() })
     }
 
     private func demo(_ url: URL) {
@@ -124,7 +133,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
         window.minSize = CGSize(width: 340, height: 320)
-        window.contentViewController = NSHostingController(rootView: ChatView(session: session, settings: settings) { [weak self] in self?.openSettings(tab: 1) })
+        window.contentViewController = NSHostingController(rootView: ChatView(
+            session: session, settings: settings,
+            takeCapture: { [weak self, weak window] in self?.addCapture(to: session, from: window) },
+            openSettings: { [weak self] in self?.openSettings(tab: 1) }))
         window.setContentSize(CGSize(width: 440, height: 560))
         window.delegate = self
 
@@ -141,7 +153,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc private func openHistory() {
         if historyWindow == nil {
-            let view = HistoryView(history: history, settings: settings, pool: pool) { [weak self] in self?.openSettings(tab: 1) }
+            let view = HistoryView(history: history, settings: settings, pool: pool,
+                                   takeCapture: { [weak self] in self?.addCapture(to: $0, from: self?.historyWindow) },
+                                   openSettings: { [weak self] in self?.openSettings(tab: 1) })
             let window = NSWindow(contentViewController: NSHostingController(rootView: view))
             window.title = String(localized: "History")
             window.styleMask.insert(.fullSizeContentView)

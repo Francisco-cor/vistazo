@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 /// A borderless panel can take the keyboard only if it says so.
 final class OverlayPanel: NSPanel {
@@ -47,7 +48,10 @@ extension NSEvent {
         switch charactersIgnoringModifiers?.lowercased() {
         case "x": text.cut(nil)
         case "c": text.copy(nil)
-        case "v": text.pasteAsPlainText(nil)
+        case "v":
+            // A picture is not for the text field; the conversation takes it.
+            guard !NSPasteboard.general.hasOnlyPictures else { return false }
+            text.pasteAsPlainText(nil)
         case "a": text.selectAll(nil)
         case "z": shift ? text.undoManager?.redo() : text.undoManager?.undo()
         default: return false
@@ -56,25 +60,45 @@ extension NSEvent {
     }
 }
 
+extension NSPasteboard {
+    var hasOnlyPictures: Bool { string(forType: .string) == nil && !pictures.isEmpty }
+    /// Copied images, or image files copied in Finder.
+    var pictures: [Data] {
+        let files = readObjects(forClasses: [NSURL.self], options: [
+            .urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.image.identifier],
+        ]) as? [URL] ?? []
+        if !files.isEmpty { return files.compactMap { try? Data(contentsOf: $0) } }
+        return [.png, .tiff].lazy.compactMap { self.data(forType: $0) }.first.map { [$0] } ?? []
+    }
+}
+
 /// One capture, from the frozen screen to whatever the user does with it.
 @MainActor
 final class CaptureSession {
     private let settings: AppSettings
     private let onAsk: (CGImage, CGFloat, String, CGRect) -> Void
+    private let onAttach: ((CGImage, CGFloat) -> Void)?
     private let onSettings: () -> Void
     private let onEnd: () -> Void
     private var panels: [(model: EditorModel, panel: OverlayPanel)] = []
 
     init(captures: [DisplayCapture], wholeScreen: Bool, settings: AppSettings,
-         onAsk: @escaping (CGImage, CGFloat, String, CGRect) -> Void,
+         onAsk: @escaping (CGImage, CGFloat, String, CGRect) -> Void, onAttach: ((CGImage, CGFloat) -> Void)? = nil,
          onSettings: @escaping () -> Void, onEnd: @escaping () -> Void) {
         self.settings = settings
         self.onAsk = onAsk
+        self.onAttach = onAttach
         self.onSettings = onSettings
         self.onEnd = onEnd
         let active = NSScreen.underPointer
         for capture in captures {
             let model = EditorModel(capture: capture)
+            model.isAttaching = onAttach != nil
+            model.isAsking = settings.showsAsk && !model.isAttaching
+            model.askToggled = { [weak self, weak model] on in
+                self?.settings.showsAsk = on
+                self?.panels.filter { $0.model !== model }.forEach { $0.model.isAsking = on }
+            }
             let panel = OverlayPanel(model: model, settings: settings)
             model.perform = { [weak self, weak model] action in
                 guard let self, let model else { return }
@@ -116,6 +140,7 @@ final class CaptureSession {
         case .cancel, .openSettings: break
         case .accept:
             close()
+            if let onAttach { return onAttach(image, scale) }
             switch settings.acceptAction {
             case .copy: Output.copy(image, scale: scale, screen: screen)
             case .save: Output.save(image, scale: scale, folder: settings.saveFolder, screen: screen)

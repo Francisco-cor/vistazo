@@ -17,22 +17,22 @@ struct GeneralSettings: View {
     var body: some View {
         Form {
             Section("Setup") {
-                LabeledContent("Screen recording") {
+                LabeledContent {
                     if canCapture { ok("Allowed") } else {
                         Button("Allow…") {
                             CGRequestScreenCaptureAccess()
                             ScreenCapture.openPrivacySettings()
                         }
                     }
-                }
+                } label: { SettingLabel("Screen recording", "rectangle.dashed.badge.record", .red) }
                 if !canCapture { note("macOS needs your permission before any app can capture the screen. Reopen Vistazo after allowing it.") }
 
-                LabeledContent("Shortcut") {
+                LabeledContent {
                     HStack {
                         ShortcutRecorder(shortcut: $settings.shortcut, setRecording: setRecording)
                         if settings.shortcut != .standard { Button("Use ⌃⇧⌘4") { settings.shortcut = .standard } }
                     }
-                }
+                } label: { SettingLabel("Shortcut", "keyboard", .gray) }
                 if conflict {
                     HStack(alignment: .top) {
                         Label("macOS already uses this shortcut, so Vistazo will not receive it.", systemImage: "exclamationmark.triangle")
@@ -46,22 +46,22 @@ struct GeneralSettings: View {
                         }
                     }
                 }
-                Toggle("Open at login", isOn: $loginItem).onChange(of: loginItem) { _, on in setLogin(on) }
+                Toggle(isOn: $loginItem) { SettingLabel("Open at login", "power", .green) }.onChange(of: loginItem) { _, on in setLogin(on) }
                 if let loginError { note(LocalizedStringKey(loginError)) }
             }
             Section("When you accept a capture") {
-                Picker("Accept (↩)", selection: $settings.acceptAction) {
+                Picker(selection: $settings.acceptAction) {
                     Text("Copy to the clipboard").tag(AcceptAction.copy)
                     Text("Save to the folder").tag(AcceptAction.save)
                     Text("Copy and save").tag(AcceptAction.both)
-                }
-                LabeledContent("Folder") {
+                } label: { SettingLabel("Accept (↩)", "checkmark", .blue) }
+                LabeledContent {
                     HStack {
                         Text(settings.saveFolder.path(percentEncoded: false).replacingOccurrences(of: NSHomeDirectory(), with: "~"))
                             .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                         Button("Choose…", action: chooseFolder)
                     }
-                }
+                } label: { SettingLabel("Folder", "folder.fill", .cyan) }
             }
         }
         .formStyle(.grouped)
@@ -105,9 +105,13 @@ struct ProvidersSettings: View {
     var body: some View {
         Form {
             Section {
-                Picker("Provider", selection: $provider) {
-                    ForEach(Provider.allCases) { Text($0.name).tag($0) }
-                }
+                Picker(selection: $provider) {
+                    let connected = Provider.allCases.filter { settings[$0].hasKey }
+                    if !connected.isEmpty { Section("Connected") { ForEach(connected) { Text($0.name).tag($0) } } }
+                    Section("Not connected") {
+                        ForEach(Provider.allCases.filter { !connected.contains($0) }) { Text($0.name).tag($0) }
+                    }
+                } label: { SettingLabel("Provider", "cpu", .purple) }
             } footer: {
                 VStack(alignment: .leading) {
                     if provider == .local {
@@ -117,7 +121,7 @@ struct ProvidersSettings: View {
                     }
                     if provider != .chatgpt, provider != .local { Text("Your provider bills the use of the API.") }
                 }
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
             if provider == .local {
                 if !LocalModels.shared.offered.isEmpty { LocalSection(settings: settings, local: .shared) } else {
@@ -193,8 +197,7 @@ private struct ProviderSection: View {
             if let error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
         } header: { Text("API key") } footer: {
             if provider == .opencodeGo {
-                Text("OpenCode Go is meant for coding agents, and OpenCode watches for other kinds of traffic. Check that this use suits your plan.")
-                    .font(.callout).foregroundStyle(.secondary)
+                SettingFooter("OpenCode Go is meant for coding agents, and OpenCode watches for other kinds of traffic. Check that this use suits your plan.")
             }
         }
     }
@@ -264,8 +267,7 @@ struct LocalSection: View {
             }
             if let error = local.error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
         } header: { Text("Models") } footer: {
-            Text("They come from Hugging Face, and new versions of Vistazo add more. Small models make more mistakes than the ones from the providers.")
-                .font(.callout).foregroundStyle(.secondary)
+            SettingFooter("They come from Hugging Face, and new versions of Vistazo add more. Small models make more mistakes than the ones from the providers.")
         }
     }
 }
@@ -311,8 +313,7 @@ private struct ChatGPTSection: View {
             }
             if let error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
         } header: { Text("Use your ChatGPT plan") } footer: {
-            Text("Questions use the allowance or credits of your ChatGPT plan instead of an API key. Vistazo does not see your ChatGPT conversations.")
-                .font(.callout).foregroundStyle(.secondary)
+            SettingFooter("Questions use the allowance or credits of your ChatGPT plan instead of an API key. Vistazo does not see your ChatGPT conversations.")
         }
         .task(id: settings[.chatgpt].hasKey) {
             let record = await ChatGPTAccount.shared.record
@@ -360,22 +361,25 @@ struct HistorySettings: View {
     @ObservedObject var history: HistoryStore
     var openHistory: () -> Void
     @State private var confirming = false
+    @State private var size = 0
 
     var body: some View {
         Form {
             Section {
-                Toggle("Keep my questions and captures", isOn: $settings.keepHistory)
-                Picker("Delete after", selection: $settings.historyDays) {
+                Toggle(isOn: $settings.keepHistory) { SettingLabel("Keep my questions and captures", "clock.fill", .blue) }
+                Picker(selection: $settings.historyDays) {
                     Text("Never").tag(0)
                     ForEach([7, 30, 90, 365], id: \.self) { Text("\($0) days").tag($0) }
-                }
+                } label: { SettingLabel("Delete after", "calendar", .orange) }
                 .disabled(!settings.keepHistory)
             } footer: {
-                Text("The history is stored only on this Mac, without encryption of its own. Old conversations are removed when Vistazo opens and once a day.")
-                    .font(.callout).foregroundStyle(.secondary)
+                SettingFooter("The history is stored only on this Mac, without encryption of its own. Old conversations are removed when Vistazo opens and once a day.")
             }
             Section {
-                LabeledContent("Saved conversations", value: history.conversations.count.formatted())
+                LabeledContent {
+                    Text(verbatim: history.conversations.count.formatted() + (size > 0 ? " · " + size.formatted(.byteCount(style: .file)) : ""))
+                } label: { SettingLabel("Saved conversations", "bubble.left.and.bubble.right.fill", .green) }
+                    .task(id: history.conversations) { size = history.size() }
                 HStack {
                     Button("Open History…", action: openHistory)
                     Button("Show in Finder") { NSWorkspace.shared.open(history.folder) }

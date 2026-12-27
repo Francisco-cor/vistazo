@@ -4,6 +4,7 @@ struct HistoryView: View {
     @ObservedObject var history: HistoryStore
     @ObservedObject var settings: AppSettings
     let pool: SessionPool
+    var takeCapture: ((ChatSession) -> Void)?
     var openSettings: () -> Void
 
     @State private var search = ""
@@ -41,7 +42,8 @@ struct HistoryView: View {
             }
         } detail: {
             if selection.count == 1, let c = history.conversations.first(where: { selection.contains($0.id) }) {
-                ChatView(session: pool.session(for: c), settings: settings, openSettings: openSettings).id(c.id)
+                let session = pool.session(for: c)
+                ChatView(session: session, settings: settings, takeCapture: takeCapture.map { take in { take(session) } }, openSettings: openSettings).id(c.id)
             } else {
                 ContentUnavailableView("Choose a conversation", systemImage: "bubble.left.and.text.bubble.right")
             }

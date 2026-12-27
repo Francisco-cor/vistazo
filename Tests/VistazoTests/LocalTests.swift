@@ -19,7 +19,7 @@ import Testing
     @Test func answersAndMeasures() async throws {
         // Checks that the question arrives with a picture that exists, which must be gone afterwards.
         let r = try runner(#"""
-            q=$(cat); p=$(echo "$q" | sed -E 's/.*"image":"([^"]*)".*/\1/' | sed 's/\\//g')
+            q=$(cat); p=$(echo "$q" | sed -E 's/.*"images":\["([^"]*)"\].*/\1/' | sed 's/\\//g')
             [ -f "$p" ] || { echo '{"error":"no picture"}'; exit 1; }
             echo "{\"text\":\"$p\"}"; echo '{"reasoning":true}'; echo '{"text":"!"}'
             echo '{"done":{"stop":"stop","loadSeconds":0.3,"promptSeconds":1,"generateSeconds":2,"promptTokens":9,"tokens":90,"peakMemoryMB":2500}}'
@@ -103,6 +103,17 @@ import Testing
             #expect(text.contains(expected), "\(item.name): \(text)")
             messages += [ChatMessage(role: .assistant, text: text), ChatMessage(role: .user, text: "And the tax amount? Number only.")]
         }
+        // A second picture, added later.
+        let added = [messages[2].id: [try #require(await ImageFile.attachment(CanvasTests.note("Parking 7734")))]]
+        messages = Array(messages.prefix(2)) + [messages[2]]
+        messages[2].text = "Now look at this new image. What does it say?"
+        var text = "", stats: LocalStats?
+        for try await event in r.stream(item.model, messages: messages, image: image, added: added) {
+            if case .text(let t) = event { text += t }
+            if case .stats(let s) = event { stats = s }
+        }
+        print(item.name, "two pictures:", text, stats as Any)
+        #expect(text.contains("7734"), "\(item.name): \(text)")
     }
 }
 

@@ -19,6 +19,13 @@ final class EditorModel: ObservableObject {
     @Published var document = AnnotationDocument()
     @Published var selectedID: UUID?
     @Published var isAsking = false
+    /// Opening the box by hand puts the cursor in it. When it was already open it does not, so that
+    /// ↩ and ⌘C still work on the capture.
+    var focusesQuestion = false
+    /// Called when the user opens or closes the question box.
+    var askToggled: (Bool) -> Void = { _ in }
+    /// The capture is for a conversation that is already open, so accepting adds it there.
+    var isAttaching = false
     @Published var question = ""
     /// True while a drag is in progress; the bars hide so they do not cover the work.
     @Published var isDragging = false
@@ -53,6 +60,12 @@ final class EditorModel: ObservableObject {
     var styledTool: Tool? {
         if let id = selectedID { return document[id]?.tool }
         return tool.drawsAnnotation ? tool : nil
+    }
+
+    func toggleAsking() {
+        focusesQuestion = !isAsking
+        isAsking.toggle()
+        askToggled(isAsking)
     }
 
     func select(_ id: UUID?) {

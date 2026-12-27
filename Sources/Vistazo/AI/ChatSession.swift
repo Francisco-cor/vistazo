@@ -10,6 +10,17 @@ final class ChatSession: ObservableObject {
     /// The ChatGPT plan has no allowance left; the user can review it on OpenAI's page.
     @Published private(set) var reachedPlanLimit = false
     @Published var draft = ""
+    /// Pictures that will go with the next question.
+    @Published private(set) var pending: [Picture] = []
+
+    struct Picture: Identifiable {
+        /// Its file in the history.
+        var id = UUID().uuidString + ".png"
+        var png: Data
+        var image: CGImage
+    }
+    /// Every question sends all of them again, and providers limit the size of a request.
+    static let maxPictures = 10
 
     let captureData: Data?
     let image: CGImage?
@@ -17,7 +28,7 @@ final class ChatSession: ObservableObject {
     private let history: HistoryStore
     private let client: AIClient
     private let key: (Provider) async throws -> String
-    private var attachment: ImageAttachment?
+    private var pictures: [String: Picture] = [:]
     private var task: Task<Void, Never>?
     private var isSaved: Bool
 
@@ -40,10 +51,72 @@ final class ChatSession: ObservableObject {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isAnswering else { return }
         // A question that got no answer is replaced, because the roles have to alternate.
-        if conversation.messages.last?.role == .user { conversation.messages.removeLast() }
-        append(ChatMessage(role: .user, text: text))
+        // Its pictures stay.
+        var images: [String] = []
+        if let last = conversation.messages.last, last.role == .user {
+            images = last.images ?? []
+            conversation.messages.removeLast()
+        }
+        images += pending.map(\.id)
+        pending.forEach { pictures[$0.id] = $0 }
+        pending = []
+        append(ChatMessage(role: .user, text: text, images: images.isEmpty ? nil : images))
         answer()
     }
+
+    // MARK: Pictures
+
+    /// The one that started the conversation counts too.
+    private var pictureCount: Int { 1 + pending.count + conversation.messages.reduce(0) { $0 + ($1.images?.count ?? 0) } }
+    var canAttach: Bool { pictureCount < Self.maxPictures }
+
+    func attach(_ image: CGImage, scale: CGFloat = 1) {
+        guard canAttach else { return error = String(localized: "A conversation can have up to \(Self.maxPictures) images.") }
+        guard let png = ImageFile.png(image, scale: scale) else { return error = AIError.badImage.localizedDescription }
+        pending.append(Picture(png: png, image: image))
+    }
+
+    func attach(files: [Data]) async {
+        for data in files {
+            guard let image = await Task.detached(operation: { ImageFile.open(data) }).value else {
+                error = AIError.badImage.localizedDescription
+                continue
+            }
+            attach(image)
+        }
+    }
+
+    func detach(_ id: String) { pending.removeAll { $0.id == id } }
+
+    func picture(_ name: String) -> Picture? {
+        if let p = pictures[name] { return p }
+        guard let data = history.image(name, of: conversation.id), let image = ImageFile.load(data) else { return nil }
+        let p = Picture(id: name, png: data, image: image)
+        pictures[name] = p
+        return p
+    }
+
+    /// The capture and the added pictures, ready to send.
+    private func attachments(_ messages: [ChatMessage]) async throws -> (ImageAttachment, AddedImages) {
+        guard let image else { throw AIError.badImage }
+        let added = try messages.compactMap { m in
+            try m.images.map { (m.id, try $0.map { name in
+                guard let p = picture(name) else { throw AIError.badImage }
+                return p.image
+            }) }
+        }
+        // All together have to fit in one request.
+        let maxBytes = added.reduce(1) { $0 + $1.1.count } > 3 ? 1_300_000 : 3_500_000
+        return try await Task.detached {
+            func prepare(_ i: CGImage) throws -> ImageAttachment {
+                guard let a = ImageFile.attachment(i, maxBytes: maxBytes) else { throw AIError.badImage }
+                return a
+            }
+            return (try prepare(image), try Dictionary(uniqueKeysWithValues: added.map { ($0.0, try $0.1.map(prepare)) }))
+        }.value
+    }
+
+    // MARK: Answers
 
     func answer() {
         guard canRetry else { return }
@@ -58,10 +131,9 @@ final class ChatSession: ObservableObject {
         task = Task {
             var notice: ChatMessage.Notice?, stats: LocalStats?
             do {
-                if attachment == nil { attachment = image.flatMap { ImageFile.attachment($0) } }
-                guard let attachment else { throw AIError.badImage }
+                let (capture, added) = try await attachments(messages)
                 let key = try await key(model.provider)
-                for try await event in client.stream(model, key: key, messages: messages, image: attachment, conversation: conversation.id) {
+                for try await event in client.stream(model, key: key, messages: messages, image: capture, added: added, conversation: conversation.id) {
                     switch event {
                     case .text(let t): partial? += t
                     case .end(let n): notice = n
@@ -99,7 +171,10 @@ final class ChatSession: ObservableObject {
         // Deleted from the history while the answer was arriving: do not bring it back.
         if isSaved, !history.conversations.contains(where: { $0.id == conversation.id }) { return }
         do {
-            try history.save(conversation, capture: isSaved ? nil : captureData)
+            // The first time, also those from before the history was switched on.
+            let names = isSaved ? message.images ?? [] : conversation.messages.flatMap { $0.images ?? [] }
+            let images = Dictionary(names.compactMap { n in pictures[n].map { (n, $0.png) } }, uniquingKeysWith: { a, _ in a })
+            try history.save(conversation, capture: isSaved ? nil : captureData, images: images)
             isSaved = true
         } catch {
             self.error = error.localizedDescription

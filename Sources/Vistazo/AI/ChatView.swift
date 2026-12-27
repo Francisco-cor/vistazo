@@ -1,10 +1,14 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ChatView: View {
     @ObservedObject var session: ChatSession
     @ObservedObject var settings: AppSettings
+    /// Takes another capture for this conversation.
+    var takeCapture: (() -> Void)?
     var openSettings: () -> Void
     @FocusState private var focused: Bool
+    @State private var isDropTarget = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,7 +22,7 @@ struct ChatView: View {
                                 .frame(maxWidth: .infinity, maxHeight: 170)
                                 .accessibilityLabel("Capture")
                         }
-                        ForEach(session.conversation.messages) { MessageView(message: $0) }
+                        ForEach(session.conversation.messages) { MessageView(message: $0, pictures: ($0.images ?? []).compactMap(session.picture)) }
                         if let partial = session.partial {
                             if partial.isEmpty {
                                 HStack { ProgressView().controlSize(.small); Text("Thinking…").foregroundStyle(.secondary) }
@@ -39,13 +43,46 @@ struct ChatView: View {
                     }
                     .padding(16)
                 }
+                .defaultScrollAnchor(.bottom, for: .initialOffset)
                 .onChange(of: session.partial) { proxy.scrollTo("end", anchor: .bottom) }
                 .onChange(of: session.conversation.messages.count) { proxy.scrollTo("end", anchor: .bottom) }
-                .onAppear { proxy.scrollTo("end", anchor: .bottom) }
             }
             Divider()
             composer
         }
+        .background(PictureCatcher { data in Task { await session.attach(files: data) } })
+        .onDrop(of: [.fileURL, .image], isTargeted: $isDropTarget, perform: drop)
+        .overlay {
+            if isDropTarget {
+                RoundedRectangle(cornerRadius: 10).strokeBorder(Color.accentColor, lineWidth: 3).padding(4).allowsHitTesting(false)
+            }
+        }
+    }
+
+    private func drop(_ items: [NSItemProvider]) -> Bool {
+        for item in items {
+            if item.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                _ = item.loadObject(ofClass: URL.self) { url, _ in add(url.flatMap { try? Data(contentsOf: $0) }) }
+            } else {
+                item.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in add(data) }
+            }
+        }
+        return true
+    }
+
+    private nonisolated func add(_ data: Data?) {
+        // Empty data is reported as a picture that could not be prepared.
+        Task { @MainActor in await session.attach(files: [data ?? Data()]) }
+    }
+
+    private func chooseFiles() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.allowsMultipleSelection = true
+        NSApp.activate()
+        guard panel.runModal() == .OK else { return }
+        let files = panel.urls.map { (try? Data(contentsOf: $0)) ?? Data() }
+        Task { await session.attach(files: files) }
     }
 
     @ViewBuilder private var composer: some View {
@@ -59,12 +96,39 @@ struct ChatView: View {
             .padding(12)
         } else {
             VStack(alignment: .leading, spacing: 8) {
+                if !session.pending.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(session.pending) { p in
+                                Thumbnail(image: p.image, side: 56)
+                                    .overlay(alignment: .topTrailing) {
+                                        Button("Remove image", systemImage: "xmark.circle.fill") { session.detach(p.id) }
+                                            .labelStyle(.iconOnly).buttonStyle(.plain).symbolRenderingMode(.palette)
+                                            .foregroundStyle(.white, .black.opacity(0.7)).padding(3)
+                                    }
+                            }
+                        }
+                    }
+                }
                 TextField("Ask something else…", text: $session.draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...6)
                     .focused($focused)
                     .onSubmit(send)
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
                 HStack {
+                    Group {
+                        if let takeCapture {
+                            Button("New capture", systemImage: "camera.viewfinder", action: takeCapture)
+                                .help("Take another capture for this conversation")
+                        }
+                        Button("Add images", systemImage: "photo.badge.plus", action: chooseFiles)
+                            .help("Add images from your files. You can also paste them or drag them here.")
+                    }
+                    .labelStyle(.iconOnly).buttonStyle(.borderless).controlSize(.large)
+                    .disabled(!session.canAttach)
                     ModelPicker(settings: settings, local: .shared, openSettings: openSettings).fixedSize()
                     PlanNotice(settings: settings)
                     Spacer()
@@ -90,15 +154,55 @@ struct ChatView: View {
     }
 }
 
+private struct Thumbnail: View {
+    let image: CGImage
+    let side: CGFloat
+
+    var body: some View {
+        Image(decorative: image, scale: 1).resizable().scaledToFill()
+            .frame(width: side * 1.35, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.separator))
+            .accessibilityLabel("Image")
+    }
+}
+
+/// Takes ⌘V when what was copied is a picture.
+private struct PictureCatcher: NSViewRepresentable {
+    var onPaste: ([Data]) -> Void
+
+    final class Catcher: NSView {
+        var onPaste: ([Data]) -> Void = { _ in }
+        override func performKeyEquivalent(with event: NSEvent) -> Bool {
+            guard event.type == .keyDown, event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+                  event.charactersIgnoringModifiers?.lowercased() == "v", NSPasteboard.general.hasOnlyPictures else { return false }
+            onPaste(NSPasteboard.general.pictures)
+            return true
+        }
+    }
+    func makeNSView(context: Context) -> Catcher { Catcher() }
+    func updateNSView(_ view: Catcher, context: Context) { view.onPaste = onPaste }
+}
+
 private struct MessageView: View {
     let message: ChatMessage
+    var pictures: [ChatSession.Picture] = []
 
     var body: some View {
         if message.role == .user {
-            Text(message.text).textSelection(.enabled)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            VStack(alignment: .trailing, spacing: 6) {
+                ForEach(pictures) { p in
+                    Image(decorative: p.image, scale: 2).resizable().scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+                        .frame(maxWidth: 260, maxHeight: 130, alignment: .trailing)
+                        .accessibilityLabel("Image")
+                }
+                Text(message.text).textSelection(.enabled)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(Color.accentColor.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 if !message.text.isEmpty { MarkdownView(text: message.text) }

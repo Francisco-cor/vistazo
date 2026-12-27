@@ -16,7 +16,7 @@ struct Conversation: Codable, Identifiable, Equatable {
     }
 }
 
-/// One folder per conversation, with `conversation.json` and `capture.png`.
+/// One folder per conversation, with `conversation.json`, `capture.png` and the pictures added later.
 @MainActor
 final class HistoryStore: ObservableObject {
     @Published private(set) var conversations: [Conversation] = []
@@ -32,17 +32,26 @@ final class HistoryStore: ObservableObject {
         }.sorted { $0.updated > $1.updated }
     }
 
-    func save(_ c: Conversation, capture: Data? = nil) throws {
+    func save(_ c: Conversation, capture: Data? = nil, images: [String: Data] = [:]) throws {
         let dir = directory(c.id)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         if let capture { try capture.write(to: dir.appending(path: "capture.png"), options: .atomic) }
+        for (name, data) in images { try data.write(to: dir.appending(path: name), options: .atomic) }
         try Self.encoder.encode(c).write(to: dir.appending(path: "conversation.json"), options: .atomic)
         conversations.removeAll { $0.id == c.id }
         conversations.insert(c, at: conversations.firstIndex { $0.updated <= c.updated } ?? conversations.endIndex)
     }
 
     func capture(_ id: UUID) -> Data? { try? Data(contentsOf: directory(id).appending(path: "capture.png")) }
+
+    func image(_ name: String, of id: UUID) -> Data? { try? Data(contentsOf: directory(id).appending(path: name)) }
+
+    /// What the whole history takes on disk.
+    func size() -> Int {
+        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey])?.allObjects as? [URL] ?? []
+        return files.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
+    }
 
     func delete(_ ids: Set<UUID>) {
         for id in ids {

@@ -50,5 +50,13 @@ import Testing
             #expect(ended && text.contains(expected), "\(model.model): \(text)")
             messages += [ChatMessage(role: .assistant, text: text), ChatMessage(role: .user, text: "And the tax amount? Number only.")]
         }
+        // A second picture, added later.
+        messages[4].text = "Here is another image. Reply with its number, a space, and the invoice number of the first image."
+        let added = [messages[4].id: [try #require(ImageFile.attachment(CanvasTests.note("Parking 7734")))]]
+        var text = ""
+        for try await event in AIClient().stream(model, key: Self.key(model.provider)!, messages: messages, image: image, added: added) {
+            if case .text(let t) = event { text += t }
+        }
+        #expect(text.contains("7734") && text.contains("118"), "\(model.model): \(text)")
     }
 }

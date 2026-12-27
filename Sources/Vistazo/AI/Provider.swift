@@ -116,11 +116,16 @@ struct ImageAttachment: Equatable {
     var data: Data
 }
 
+/// Pictures added later in a conversation, by the question they belong to.
+typealias AddedImages = [UUID: [ImageAttachment]]
+
 struct ChatMessage: Codable, Identifiable, Equatable {
     enum Role: String, Codable { case user, assistant }
     var id = UUID()
     var role: Role
     var text: String
+    /// Files of the pictures added to this question, apart from the capture that started it all.
+    var images: [String]?
     var date = Date()
     /// Which model answered.
     var model: AIModel?

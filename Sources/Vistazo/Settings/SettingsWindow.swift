@@ -1,14 +1,16 @@
 import SwiftUI
 
+/// The settings window. It takes the height of each page, as System Settings panels used to.
 @MainActor
-enum SettingsWindow {
-    static let size = NSSize(width: 580, height: 500)
+final class SettingsWindow: NSTabViewController {
+    static let width: CGFloat = 580
 
     static func make(settings: AppSettings, history: HistoryStore, onRecording: @escaping (Bool) -> Void,
                      openHistory: @escaping () -> Void) -> NSWindow {
-        let tabs = NSTabViewController()
+        let tabs = SettingsWindow()
         tabs.tabStyle = .toolbar
-        func add(_ title: String, _ symbol: String, _ view: some View) {
+        func add(_ title: String, _ symbol: String, height: CGFloat, _ view: some View) {
+            let size = NSSize(width: width, height: height)
             let controller = NSHostingController(rootView: view.frame(width: size.width, height: size.height))
             controller.title = title
             // The tabs do not take their size from the pages: without this the window is 500 points
@@ -18,15 +20,59 @@ enum SettingsWindow {
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
             tabs.addTabViewItem(item)
         }
-        add(String(localized: "General"), "gearshape", GeneralSettings(settings: settings, setRecording: onRecording))
-        add(String(localized: "AI Providers"), "sparkles", ProvidersSettings(settings: settings))
-        add(String(localized: "History"), "clock", HistorySettings(settings: settings, history: history, openHistory: openHistory))
-        tabs.preferredContentSize = size
+        add(String(localized: "General"), "gearshape", height: 470, GeneralSettings(settings: settings, setRecording: onRecording))
+        add(String(localized: "AI Providers"), "cpu", height: 600, ProvidersSettings(settings: settings))
+        add(String(localized: "History"), "clock", height: 300, HistorySettings(settings: settings, history: history, openHistory: openHistory))
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.toolbarStyle = .preference
-        window.setContentSize(size)
+        tabs.fit(window, animate: false)
         window.center()
         return window
+    }
+
+    override func tabView(_ tabView: NSTabView, didSelect item: NSTabViewItem?) {
+        super.tabView(tabView, didSelect: item)
+        if let window = view.window { fit(window, animate: window.isVisible) }
+    }
+
+    /// Keeps the title bar where it is.
+    private func fit(_ window: NSWindow, animate: Bool) {
+        guard tabViewItems.indices.contains(selectedTabViewItemIndex),
+              let size = tabViewItems[selectedTabViewItemIndex].viewController?.preferredContentSize else { return }
+        preferredContentSize = size
+        let bars = window.frame.height - window.contentLayoutRect.height
+        var frame = window.frame
+        frame.origin.y += frame.height - size.height - bars
+        frame.size = NSSize(width: size.width, height: size.height + bars)
+        window.setFrame(frame, display: true, animate: animate)
+    }
+}
+
+/// The name of a setting with a small colored icon.
+struct SettingLabel: View {
+    let title: LocalizedStringKey
+    let symbol: String
+    let color: Color
+    init(_ title: LocalizedStringKey, _ symbol: String, _ color: Color) { self.title = title; self.symbol = symbol; self.color = color }
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 24, height: 24)
+                .background(color.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .accessibilityHidden(true)
+            Text(title)
+        }
+    }
+}
+
+/// Explains a group of settings, below it. Without the frame macOS aligns it to the right.
+struct SettingFooter: View {
+    let text: LocalizedStringKey
+    init(_ text: LocalizedStringKey) { self.text = text }
+    var body: some View {
+        Text(text).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

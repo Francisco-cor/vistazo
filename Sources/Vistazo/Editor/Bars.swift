@@ -139,8 +139,11 @@ struct ActionsBar: View {
         VStack(spacing: 6) {
             HStack(spacing: 2) {
                 Text(model.pixelSize).font(.callout.monospacedDigit()).padding(.horizontal, 8)
-                button("Accept", "checkmark", .accept)
-                button("Cancel", "xmark", .cancel)
+                if !model.isAttaching {
+                    Button(action: model.toggleAsking) { label("Ask AI", "sparkles") }
+                        .buttonStyle(BarButtonStyle(isOn: model.isAsking))
+                        .help("Ask a model about this capture (⌘↩). It stays open in every capture until you press it again.")
+                }
                 button("Save", "square.and.arrow.down", .save)
                 button("Save As…", "folder", .saveAs)
                 button("Copy", "doc.on.doc", .copy)
@@ -152,9 +155,13 @@ struct ActionsBar: View {
                     .menuStyle(.button)
                     .buttonStyle(BarButtonStyle())
                     .fixedSize()
-                Button { model.isAsking.toggle() } label: { label("Ask AI", "sparkles") }
-                    .buttonStyle(BarButtonStyle(isOn: model.isAsking))
-                    .help("Ask a model about this capture (⌘↩)")
+                if model.isAttaching {
+                    Button { model.perform(.accept) } label: { label("Add to conversation", "plus.bubble") }
+                        .buttonStyle(BarButtonStyle(isOn: true))
+                } else {
+                    button("Accept", "checkmark", .accept)
+                }
+                button("Cancel", "xmark", .cancel)
             }
             if model.isAsking {
                 askRow
@@ -195,7 +202,12 @@ struct ActionsBar: View {
             .padding(.horizontal, 4)
             .padding(.bottom, 2)
             // Without a delay the field asks for focus before it is in the window.
-            .task { try? await Task.sleep(for: .milliseconds(60)); focused = true }
+            .task {
+                guard model.focusesQuestion else { return }
+                model.focusesQuestion = false
+                try? await Task.sleep(for: .milliseconds(60))
+                focused = true
+            }
         }
     }
 
