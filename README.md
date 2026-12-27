@@ -16,7 +16,9 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 - **Ask AI:** pick a model, write a question and press Return. The capture is attached with your
   drawings, and the answer arrives in a floating window where you can keep asking.
 - **More images in the same conversation:** take another capture from the answer window, choose
-  files, paste them or drag them there. Up to 10 images per conversation.
+  files, paste them or drag them there. Up to 10 images per conversation. Click one to see it in
+  large and, before sending it, to crop it or draw on it.
+- **Menu bar icon:** a click takes a capture, and a right click opens the menu.
 - **Providers:** OpenAI, Anthropic, Google, DeepSeek and OpenCode Go with your own API key, or your
   **ChatGPT plan** by signing in. You choose which of their models
   appear in the menu.

@@ -6,9 +6,17 @@ struct ChatView: View {
     @ObservedObject var settings: AppSettings
     /// Takes another capture for this conversation.
     var takeCapture: (() -> Void)?
+    /// The picture shown in large.
+    @State var viewing: Viewing?
     var openSettings: () -> Void
     @FocusState private var focused: Bool
     @State private var isDropTarget = false
+
+    struct Viewing {
+        var image: CGImage
+        /// Only the ones not sent yet have it, and can be edited.
+        var pendingID: String?
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,8 +29,9 @@ struct ChatView: View {
                                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
                                 .frame(maxWidth: .infinity, maxHeight: 170)
                                 .accessibilityLabel("Capture")
+                                .opens { viewing = Viewing(image: image) }
                         }
-                        ForEach(session.conversation.messages) { MessageView(message: $0, pictures: ($0.images ?? []).compactMap(session.picture)) }
+                        ForEach(session.conversation.messages) { MessageView(message: $0, pictures: ($0.images ?? []).compactMap(session.picture)) { viewing = Viewing(image: $0) } }
                         if let partial = session.partial {
                             if partial.isEmpty {
                                 HStack { ProgressView().controlSize(.small); Text("Thinking…").foregroundStyle(.secondary) }
@@ -50,6 +59,17 @@ struct ChatView: View {
             Divider()
             composer
         }
+        .allowsHitTesting(viewing == nil)
+        .accessibilityHidden(viewing != nil)
+        .overlay {
+            if let viewing {
+                PictureViewer(image: viewing.image, settings: settings,
+                              onEdit: viewing.pendingID.map { id in { session.replace(id, with: $0) } },
+                              onClose: { self.viewing = nil; focused = true })
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: viewing == nil)
         .background(PictureCatcher { data in Task { await session.attach(files: data) } })
         .onDrop(of: [.fileURL, .image], isTargeted: $isDropTarget, perform: drop)
         .overlay {
@@ -101,6 +121,8 @@ struct ChatView: View {
                         HStack(spacing: 8) {
                             ForEach(session.pending) { p in
                                 Thumbnail(image: p.image, side: 56)
+                                    .opens { viewing = Viewing(image: p.image, pendingID: p.id) }
+                                    .help("Click to enlarge or edit")
                                     .overlay(alignment: .topTrailing) {
                                         Button("Remove image", systemImage: "xmark.circle.fill") { session.detach(p.id) }
                                             .labelStyle(.iconOnly).buttonStyle(.plain).symbolRenderingMode(.palette)
@@ -154,6 +176,13 @@ struct ChatView: View {
     }
 }
 
+private extension View {
+    func opens(_ action: @escaping () -> Void) -> some View {
+        contentShape(Rectangle()).onTapGesture(perform: action).pointerStyle(.zoomIn)
+            .accessibilityAddTraits(.isButton).accessibilityAction(.default, action)
+    }
+}
+
 private struct Thumbnail: View {
     let image: CGImage
     let side: CGFloat
@@ -187,6 +216,7 @@ private struct PictureCatcher: NSViewRepresentable {
 private struct MessageView: View {
     let message: ChatMessage
     var pictures: [ChatSession.Picture] = []
+    var open: (CGImage) -> Void = { _ in }
 
     var body: some View {
         if message.role == .user {
@@ -197,6 +227,7 @@ private struct MessageView: View {
                         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
                         .frame(maxWidth: 260, maxHeight: 130, alignment: .trailing)
                         .accessibilityLabel("Image")
+                        .opens { open(p.image) }
                 }
                 Text(message.text).textSelection(.enabled)
                     .padding(.horizontal, 12).padding(.vertical, 8)

@@ -38,14 +38,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "text.viewfinder", accessibilityDescription: "Vistazo")
-        item.menu = statusMenu()
+        item.button?.target = self
+        item.button?.action = #selector(iconClicked)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        item.button?.toolTip = String(localized: "Click to capture, right-click for the menu")
         statusItem = item
 
         hotKey.action = { [weak self] in self?.start() }
         hotKey.register(settings.shortcut)
         watcher = settings.$shortcut.dropFirst().sink { [weak self] shortcut in
             self?.hotKey.register(shortcut)
-            DispatchQueue.main.async { self?.statusItem?.menu = self?.statusMenu() }
         }
 
         history.prune(days: settings.historyDays)
@@ -61,6 +63,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if !hasVisibleWindows { openSettings() }
         return false
+    }
+
+    @objc private func iconClicked() {
+        let event = NSApp.currentEvent
+        let wantsMenu = event?.type == .rightMouseUp || event?.modifierFlags.isDisjoint(with: [.control, .option]) == false
+        if settings.iconCaptures, !wantsMenu { return start() }
+        // With a menu set, the icon would always open it; so it has one only while it is open.
+        statusItem?.menu = statusMenu()
+        statusItem?.button?.performClick(nil)
+        statusItem?.menu = nil
     }
 
     // MARK: Capture

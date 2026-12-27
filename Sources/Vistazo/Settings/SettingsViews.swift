@@ -46,6 +46,11 @@ struct GeneralSettings: View {
                         }
                     }
                 }
+                Picker(selection: $settings.iconCaptures) {
+                    Text("Take a capture").tag(true)
+                    Text("Show the menu").tag(false)
+                } label: { SettingLabel("Click on the menu bar icon", "menubar.arrow.up.rectangle", .indigo) }
+                    .help("With a right click it always shows the menu.")
                 Toggle(isOn: $loginItem) { SettingLabel("Open at login", "power", .green) }.onChange(of: loginItem) { _, on in setLogin(on) }
                 if let loginError { note(LocalizedStringKey(loginError)) }
             }
@@ -98,38 +103,42 @@ struct GeneralSettings: View {
     private func note(_ text: LocalizedStringKey) -> some View { Text(text).font(.callout).foregroundStyle(.secondary) }
 }
 
-struct ProvidersSettings: View {
+/// The models on this Mac first, and below them the ones in the cloud.
+struct ModelsSettings: View {
     @ObservedObject var settings: AppSettings
-    @State var provider = Provider.openai
+    @ObservedObject var local: LocalModels
+    @State private var provider: Provider
+
+    private static let cloud = Provider.allCases.filter { $0 != .local }
+
+    @MainActor init(settings: AppSettings, local: LocalModels? = nil, provider: Provider? = nil) {
+        self.settings = settings
+        self.local = local ?? .shared
+        _provider = State(initialValue: provider ?? Self.cloud.first { settings[$0].hasKey } ?? .openai)
+    }
 
     var body: some View {
         Form {
+            if local.offered.isEmpty {
+                Section("On this Mac") { Text(AIError.noLocalHelper.localizedDescription).foregroundStyle(.secondary) }
+            } else {
+                LocalSection(settings: settings, local: local)
+            }
             Section {
                 Picker(selection: $provider) {
-                    let connected = Provider.allCases.filter { settings[$0].hasKey }
+                    let connected = Self.cloud.filter { settings[$0].hasKey }
                     if !connected.isEmpty { Section("Connected") { ForEach(connected) { Text($0.name).tag($0) } } }
                     Section("Not connected") {
-                        ForEach(Provider.allCases.filter { !connected.contains($0) }) { Text($0.name).tag($0) }
+                        ForEach(Self.cloud.filter { !connected.contains($0) }) { Text($0.name).tag($0) }
                     }
-                } label: { SettingLabel("Provider", "cpu", .purple) }
-            } footer: {
+                } label: { SettingLabel("Provider", "cloud.fill", .blue) }
+            } header: { Text("In the cloud") } footer: {
                 VStack(alignment: .leading) {
-                    if provider == .local {
-                        Text("The capture and the question do not leave this Mac. The model is loaded when you ask and leaves the memory when it finishes.")
-                    } else {
-                        Text("A capture is sent only when you press Send, straight from this Mac to the provider you chose.")
-                    }
-                    if provider != .chatgpt, provider != .local { Text("Your provider bills the use of the API.") }
+                    SettingFooter("A capture is sent only when you press Send, straight from this Mac to the provider you chose.")
+                    if provider != .chatgpt { SettingFooter("Your provider bills the use of the API.") }
                 }
-                .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
             }
-            if provider == .local {
-                if !LocalModels.shared.offered.isEmpty { LocalSection(settings: settings, local: .shared) } else {
-                    Text(AIError.noLocalHelper.localizedDescription).foregroundStyle(.secondary)
-                }
-            } else {
-                ProviderSection(settings: settings, provider: provider).id(provider)
-            }
+            ProviderSection(settings: settings, provider: provider).id(provider)
         }
         .formStyle(.grouped)
     }
@@ -255,7 +264,7 @@ struct LocalSection: View {
                             set: { on in
                                 if on { settings[.local].enabled.insert(item.model.id) } else { settings[.local].enabled.remove(item.model.id) }
                             }
-                        )).labelsHidden()
+                        )).labelsHidden().toggleStyle(.switch).controlSize(.mini)
                         Button("Delete", systemImage: "trash", role: .destructive) { local.delete(item) }.labelStyle(.iconOnly)
                     } else {
                         Button("Download") { local.download(item) }
@@ -266,8 +275,11 @@ struct LocalSection: View {
                 }
             }
             if let error = local.error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
-        } header: { Text("Models") } footer: {
-            SettingFooter("They come from Hugging Face, and new versions of Vistazo add more. Small models make more mistakes than the ones from the providers.")
+        } header: { Text("On this Mac") } footer: {
+            VStack(alignment: .leading) {
+                SettingFooter("The capture and the question do not leave this Mac. The model is loaded when you ask and leaves the memory when it finishes.")
+                SettingFooter("They come from Hugging Face, and new versions of Vistazo add more. Small models make more mistakes than the ones from the providers.")
+            }
         }
     }
 }

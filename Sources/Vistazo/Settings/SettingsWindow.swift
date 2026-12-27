@@ -20,8 +20,8 @@ final class SettingsWindow: NSTabViewController {
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
             tabs.addTabViewItem(item)
         }
-        add(String(localized: "General"), "gearshape", height: 470, GeneralSettings(settings: settings, setRecording: onRecording))
-        add(String(localized: "AI Providers"), "cpu", height: 600, ProvidersSettings(settings: settings))
+        add(String(localized: "General"), "gearshape", height: 515, GeneralSettings(settings: settings, setRecording: onRecording))
+        add(String(localized: "Models"), "cpu", height: 640, ModelsSettings(settings: settings))
         add(String(localized: "History"), "clock", height: 300, HistorySettings(settings: settings, history: history, openHistory: openHistory))
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable, .miniaturizable]

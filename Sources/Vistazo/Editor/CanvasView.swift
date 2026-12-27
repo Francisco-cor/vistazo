@@ -5,6 +5,8 @@ import SwiftUI
 /// The frozen screen, the region and the annotations. Handles the mouse and the keyboard.
 final class CanvasView: NSView, NSTextViewDelegate {
     let model: EditorModel
+    /// Inside a window: the tools are outside, and there is always a region, the whole picture at first.
+    let isEmbedded: Bool
     private var watcher: AnyCancellable?
     private let toolsBar: BarHost
     private let actionsBar: BarHost
@@ -24,8 +26,9 @@ final class CanvasView: NSView, NSTextViewDelegate {
         case resizeAnnotation(Annotation, grip: Int, started: Bool)
     }
 
-    init(model: EditorModel, settings: AppSettings) {
+    init(model: EditorModel, settings: AppSettings, isEmbedded: Bool = false) {
         self.model = model
+        self.isEmbedded = isEmbedded
         toolsBar = BarHost(rootView: AnyView(ToolsBar(model: model)))
         actionsBar = BarHost(rootView: AnyView(ActionsBar(model: model, settings: settings)))
         super.init(frame: model.bounds)
@@ -40,6 +43,8 @@ final class CanvasView: NSView, NSTextViewDelegate {
             view.autoresizingMask = [.width, .height]
             addSubview(view)
         }
+        toolsBar.isHidden = isEmbedded
+        actionsBar.isHidden = isEmbedded
         addSubview(toolsBar)
         addSubview(actionsBar)
 
@@ -70,6 +75,10 @@ final class CanvasView: NSView, NSTextViewDelegate {
 
     override func layout() {
         super.layout()
+        if isEmbedded {
+            subviews.prefix(2).forEach { $0.frame = bounds }
+            return
+        }
         guard let region = model.region, !model.isDragging else {
             toolsBar.isHidden = true
             actionsBar.isHidden = true
@@ -159,7 +168,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
 
     private func near(_ p: CGPoint, _ q: CGPoint) -> Bool { hypot(p.x - q.x, p.y - q.y) <= 9 }
 
-    override func mouseEntered(with event: NSEvent) { window?.makeKey() }
+    override func mouseEntered(with event: NSEvent) { if !isEmbedded { window?.makeKey() } }
     override func mouseExited(with event: NSEvent) {
         pointer = nil
         hovered = nil
@@ -272,6 +281,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         default:
             break
         }
+        if isEmbedded, model.region == nil { model.region = bounds }
         drag = .none
         model.isDragging = false
         refresh()
@@ -381,6 +391,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         switch event.keyCode {
         case 36, 76: if model.region != nil { model.perform(.accept) }
         case 51, 117: model.deleteSelected()
+        case 53 where isEmbedded: escape()
         case 123: nudge(-step, 0)
         case 124: nudge(step, 0)
         case 125: nudge(0, step)
@@ -435,6 +446,22 @@ final class CanvasView: NSView, NSTextViewDelegate {
         case ",": model.perform(.openSettings)
         default: return false
         }
+        return true
+    }
+
+    /// A display's panel sends the shortcuts itself; inside a window only these make sense.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard isEmbedded, event.type == .keyDown, event.modifierFlags.intersection([.command, .option, .control]) == .command else {
+            return super.performKeyEquivalent(with: event)
+        }
+        if event.keyCode == 36 { model.perform(.accept); return true }
+        guard !isEditingText, let key = event.charactersIgnoringModifiers?.lowercased(), ["a", "z"].contains(key) else { return false }
+        return command(key, shift: event.modifierFlags.contains(.shift))
+    }
+
+    func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(cancelOperation) else { return false }
+        commitText()
         return true
     }
 

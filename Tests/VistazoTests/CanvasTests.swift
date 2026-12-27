@@ -241,6 +241,47 @@ import Testing
         session.close()
     }
 
+    @Test func aPictureIsEditedBeforeSendingIt() async throws {
+        let picture = Self.wallpaper(1200, 800)
+        var edited: CGImage?, closed = 0
+        let editor = try #require(PictureViewer.editor(picture, in: CGSize(width: 440, height: 560), onEdit: { edited = $0 }, onClose: { closed += 1 }))
+        let canvas = CanvasView(model: editor, settings: Self.settings(), isEmbedded: true)
+        // Shown at half its size, as when the window is made smaller.
+        canvas.frame.size = CGSize(width: editor.bounds.width / 2, height: editor.bounds.height / 2)
+        canvas.setBoundsSize(editor.bounds.size)
+        let window = NSWindow(contentRect: canvas.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(canvas)
+        func mouse(_ type: NSEvent.EventType, _ p: CGPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: canvas.convert(p, to: nil), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                               context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        // Untouched, it stays as it was.
+        editor.perform(.accept)
+        #expect(edited == nil && closed == 1)
+
+        editor.tool = .rectangle
+        canvas.mouseDown(with: mouse(.leftMouseDown, CGPoint(x: 50, y: 40)))
+        canvas.mouseDragged(with: mouse(.leftMouseDragged, CGPoint(x: 150, y: 90)))
+        canvas.mouseUp(with: mouse(.leftMouseUp, CGPoint(x: 150, y: 90)))
+        let frame = try #require(editor.document.annotations.first?.frame)
+        #expect(abs(frame.minX - 50) < 1 && abs(frame.width - 100) < 1 && abs(frame.height - 50) < 1)
+        // Cutting the right half.
+        editor.tool = .region
+        canvas.mouseDown(with: mouse(.leftMouseDown, CGPoint(x: editor.bounds.maxX, y: editor.bounds.midY)))
+        canvas.mouseDragged(with: mouse(.leftMouseDragged, CGPoint(x: editor.bounds.midX, y: editor.bounds.midY)))
+        canvas.mouseUp(with: mouse(.leftMouseUp, CGPoint(x: editor.bounds.midX, y: editor.bounds.midY)))
+        editor.perform(.accept)
+        let result = try #require(edited)
+        #expect(abs(result.width - 600) <= 3 && abs(result.height - 800) <= 2 && closed == 2)
+
+        let store = HistoryStore(folder: URL.temporaryDirectory.appending(path: "VistazoTests-\(UUID().uuidString)"))
+        let session = SessionPool(settings: Self.settings(), history: store).new(capture: try #require(ImageFile.png(picture)))
+        session.attach(picture)
+        session.replace(session.pending[0].id, with: result)
+        #expect(session.pending.map(\.image.width) == [result.width])
+    }
+
     @Test func readsText() async throws {
         let text = try await TextRecognition.read(Self.wallpaper(1600, 900))
         #expect(text.contains("Invoice 2026-118") && text.contains("Total"))
@@ -298,6 +339,10 @@ import Testing
         more.attach(Self.note("Parking 7734"))
         more.attach(Self.note("Second"))
         try await shoot(ChatView(session: more, settings: settings, takeCapture: {}, openSettings: {}).frame(width: 440, height: 400), folder, "4-attached")
+        for (name, id) in [("4-edit", more.pending[0].id), ("4-large", nil)] {
+            try await shoot(ChatView(session: pool.session(for: c), settings: settings, takeCapture: {}, viewing: .init(image: ImageFile.load(capture)!, pendingID: id), openSettings: {})
+                .frame(width: 440, height: 560), folder, name)
+        }
         var added = c
         added.id = UUID()
         added.messages.append(ChatMessage(role: .user, text: "And this one?", images: ["b.png"]))
@@ -306,10 +351,10 @@ import Testing
         store.delete([added.id])
         try await shoot(HistoryView(history: store, settings: settings, pool: pool) {}.frame(width: 900, height: 560), folder, "5-history")
         try await shoot(GeneralSettings(settings: settings) { _ in }.frame(width: 580, height: 500), folder, "6-general")
-        try await shoot(ProvidersSettings(settings: settings).frame(width: 580, height: 500), folder, "7-providers")
+        try await shoot(ModelsSettings(settings: settings).frame(width: 580, height: 500), folder, "7-providers")
         settings[.chatgpt].hasKey = false
-        try await shoot(ProvidersSettings(settings: settings, provider: .chatgpt).frame(width: 580, height: 500), folder, "9-chatgpt")
-        try await shoot(ProvidersSettings(settings: settings, provider: .opencodeGo).frame(width: 580, height: 500), folder, "9-opencode")
+        try await shoot(ModelsSettings(settings: settings, provider: .chatgpt).frame(width: 580, height: 500), folder, "9-chatgpt")
+        try await shoot(ModelsSettings(settings: settings, provider: .opencodeGo).frame(width: 580, height: 500), folder, "9-opencode")
         let local = LocalModels(settings: settings, offered: LocalModel.catalog, folder: URL.temporaryDirectory.appending(path: "none"))
         try await shoot(Form { LocalSection(settings: settings, local: local) }.formStyle(.grouped).frame(width: 580, height: 300), folder, "9-local")
         try await shoot(HistorySettings(settings: settings, history: store) {}.frame(width: 580, height: 500), folder, "8-history-settings")

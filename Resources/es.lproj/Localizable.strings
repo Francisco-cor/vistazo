@@ -101,6 +101,16 @@
 "A conversation can have up to %lld images." = "Una conversación puede tener hasta %lld imágenes.";
 "Not connected" = "Sin conectar";
 
+"Click to enlarge or edit" = "Pulsa para ampliar o editar";
+"Close" = "Cerrar";
+"Done" = "Listo";
+"In the cloud" = "En la nube";
+"Click on the menu bar icon" = "Clic en el icono de la barra de menús";
+"Take a capture" = "Hacer una captura";
+"Show the menu" = "Mostrar el menú";
+"With a right click it always shows the menu." = "Con el clic derecho siempre muestra el menú.";
+"Click to capture, right-click for the menu" = "Clic para capturar, clic derecho para el menú";
+
 /* OpenCode Go */
 "%@ (text only)" = "%@ (solo texto)";
 "Does not see the image, only the text macOS recognises in it" = "No ve la imagen, solo el texto que macOS reconoce en ella";
@@ -139,7 +149,6 @@
 
 /* Settings */
 "General" = "General";
-"AI Providers" = "Proveedores de IA";
 "Setup" = "Preparación";
 "Screen recording" = "Grabación de pantalla";
 "Allowed" = "Permitida";

@@ -71,15 +71,19 @@ private struct BarButtonStyle: ButtonStyle {
 
 struct ToolsBar: View {
     @ObservedObject var model: EditorModel
+    /// In two rows, for narrow windows.
+    var isNarrow = false
 
     var body: some View {
         VStack(spacing: 6) {
-            HStack(spacing: 3) {
-                icon("arrow.uturn.backward", "Undo", action: model.undo).disabled(!model.document.canUndo)
-                icon("arrow.uturn.forward", "Redo", action: model.redo).disabled(!model.document.canRedo)
-                Divider().frame(height: 22).padding(.horizontal, 4)
-                ForEach(Tool.allCases) { tool in
-                    icon(tool.symbol, tool.title, isOn: model.tool == tool) { model.tool = tool }
+            if isNarrow {
+                HStack(spacing: 3) { history; tools(Tool.allCases.prefix(5)) }
+                HStack(spacing: 3) { tools(Tool.allCases.dropFirst(5)) }
+            } else {
+                HStack(spacing: 3) {
+                    history
+                    Divider().frame(height: 22).padding(.horizontal, 4)
+                    tools(Tool.allCases[...])
                 }
             }
             if let tool = model.styledTool { StyleRow(model: model, tool: tool) }
@@ -87,6 +91,16 @@ struct ToolsBar: View {
         .padding(7)
         .modifier(BarBackground())
         .fixedSize()
+    }
+
+    @ViewBuilder private var history: some View {
+        icon("arrow.uturn.backward", "Undo", action: model.undo).disabled(!model.document.canUndo)
+        icon("arrow.uturn.forward", "Redo", action: model.redo).disabled(!model.document.canRedo)
+    }
+    private func tools(_ list: ArraySlice<Tool>) -> some View {
+        ForEach(list) { tool in
+            icon(tool.symbol, tool.title, isOn: model.tool == tool) { model.tool = tool }
+        }
     }
 
     private func icon(_ symbol: String, _ title: LocalizedStringKey, isOn: Bool = false, action: @escaping () -> Void) -> some View {

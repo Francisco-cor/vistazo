@@ -11,6 +11,8 @@ final class EditorModel: ObservableObject {
     let capture: DisplayCapture
     let renderer: Renderer
     var perform: (EditorAction) -> Void = { _ in }
+    /// Finishes the text being written.
+    var commit: () -> Void = {}
     /// Called when the user starts working on this display.
     var activated: () -> Void = {}
 
@@ -42,13 +44,16 @@ final class EditorModel: ObservableObject {
     private var styleEditIsOpen = false
     private static var lastStyle = InkStyle()
 
-    init(capture: DisplayCapture) {
+    /// With a size, it edits a picture inside a window instead of a whole display.
+    init(capture: DisplayCapture, size: CGSize? = nil) {
         self.capture = capture
+        self.size = size ?? capture.screen.frame.size
         renderer = Renderer(base: capture.image, scale: capture.scale)
         style = Self.lastStyle
     }
 
-    var bounds: CGRect { CGRect(origin: .zero, size: capture.screen.frame.size) }
+    private let size: CGSize
+    var bounds: CGRect { CGRect(origin: .zero, size: size) }
 
     var pixelSize: String {
         guard let region else { return "" }

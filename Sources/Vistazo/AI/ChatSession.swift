@@ -86,6 +86,13 @@ final class ChatSession: ObservableObject {
         }
     }
 
+    /// Changes a picture that was not sent yet for its edited version.
+    func replace(_ id: String, with image: CGImage) {
+        guard let i = pending.firstIndex(where: { $0.id == id }) else { return }
+        guard let png = ImageFile.png(image) else { return error = AIError.badImage.localizedDescription }
+        pending[i] = Picture(png: png, image: image)
+    }
+
     func detach(_ id: String) { pending.removeAll { $0.id == id } }
 
     func picture(_ name: String) -> Picture? {
