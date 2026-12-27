@@ -196,6 +196,28 @@ import Testing
         try await shoot(HistorySettings(settings: settings, history: store) {}.frame(width: 580, height: 500), folder, "8-history-settings")
     }
 
+    /// The whole window, not only its pages: it once was narrower than them.
+    @Test func settingsWindowFitsItsPages() async throws {
+        let settings = AppSettings(defaults: UserDefaults(suiteName: "VistazoTests-\(UUID().uuidString)")!)
+        let store = HistoryStore(folder: URL.temporaryDirectory.appending(path: "VistazoTests-\(UUID().uuidString)"))
+        let window = SettingsWindow.make(settings: settings, history: store, onRecording: { _ in }, openHistory: {})
+        window.isReleasedWhenClosed = false
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        let tabs = try #require(window.contentViewController as? NSTabViewController)
+        for i in [0, 1, 2, 0] {
+            tabs.selectedTabViewItemIndex = i
+            try await Task.sleep(for: .milliseconds(500))
+            let page = try #require(tabs.tabViewItems[i].viewController?.view)
+            let frame = page.convert(page.bounds, to: nil)
+            #expect(frame.width >= SettingsWindow.size.width && frame.height >= SettingsWindow.size.height, "tab \(i): \(frame)")
+            #expect(window.contentLayoutRect.insetBy(dx: -1, dy: -1).contains(frame), "tab \(i): \(frame) in \(window.contentLayoutRect)")
+            if let folder = ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] {
+                try await shoot(window, URL(filePath: folder), "w-\(i)")
+            }
+        }
+    }
+
     private func shoot(_ view: some View, _ folder: URL, _ name: String) async throws {
         let window = NSWindow(contentViewController: NSHostingController(rootView: view))
         window.title = "Vistazo"

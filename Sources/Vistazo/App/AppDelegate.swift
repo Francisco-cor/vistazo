@@ -157,26 +157,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func openSettings(tab: Int? = nil) {
         if settingsWindow == nil {
-            let tabs = NSTabViewController()
-            tabs.tabStyle = .toolbar
-            func add(_ title: String, _ symbol: String, _ view: some View) {
-                let controller = NSHostingController(rootView: view.frame(width: 580, height: 500))
-                controller.title = title
-                let item = NSTabViewItem(viewController: controller)
-                item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
-                tabs.addTabViewItem(item)
-            }
-            add(String(localized: "General"), "gearshape", GeneralSettings(settings: settings) { [weak self] recording in
+            settingsWindow = SettingsWindow.make(settings: settings, history: history, onRecording: { [weak self] recording in
                 guard let self else { return }
                 if recording { hotKey.unregister() } else { hotKey.register(settings.shortcut) }
-            })
-            add(String(localized: "AI Providers"), "sparkles", ProvidersSettings(settings: settings))
-            add(String(localized: "History"), "clock", HistorySettings(settings: settings, history: history) { [weak self] in self?.openHistory() })
-            let window = NSWindow(contentViewController: tabs)
-            window.styleMask = [.titled, .closable, .miniaturizable]
-            window.toolbarStyle = .preference
-            window.center()
-            settingsWindow = window
+            }, openHistory: { [weak self] in self?.openHistory() })
         }
         if let tab { (settingsWindow?.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = tab }
         show(settingsWindow)
