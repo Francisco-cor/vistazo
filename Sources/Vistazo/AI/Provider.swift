@@ -42,7 +42,7 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         case .chatgpt: [("gpt-6.2-sol", "GPT-6.2 Sol"), ("gpt-6.1-sol", "GPT-6.1 Sol")]
         // The only DeepSeek model that looks at images.
         case .deepseek: [("deepseek-flash", "DeepSeek Flash")]
-        case .opencodeGo: [("kimi-k3.1-pro", "Kimi K3.1 Pro"), ("gpt-6-luna", "GPT-6 Luna"), ("claude-haiku-5-5", "Claude Haiku 5.5")]
+        case .opencodeGo: [("deepseek-v4.1-flash", "DeepSeek V4.1 Flash"), ("kimi-k3.1-pro", "Kimi K3.1 Pro"), ("gpt-6-luna", "GPT-6 Luna"), ("claude-haiku-5-5", "Claude Haiku 5.5")]
         case .anthropic: [("claude-opus-5-6", "Claude Opus 5.6"), ("claude-sonnet-5-6", "Claude Sonnet 5.6"), ("claude-haiku-5-5", "Claude Haiku 5.5")]
         case .google: [("gemini-4-carbon", "Gemini 4 Carbon"), ("gemini-4-neon", "Gemini 4 Neon"), ("gemini-3.8-flash", "Gemini 3.8 Flash")]
         }

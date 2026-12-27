@@ -4,7 +4,7 @@ import Testing
 
 /// Real requests, billed to your account. They run only for the providers whose key is set:
 /// ANTHROPIC_API_KEY=… OPENAI_API_KEY=… GOOGLE_API_KEY=… DEEPSEEK_API_KEY=… OPENCODE_API_KEY=… swift test --filter LiveTests
-/// VISTAZO_LIVE_MODEL=claude-haiku-5-5 asks only that model.
+/// VISTAZO_LIVE_MODEL=claude-haiku-5-5 asks only that model, so set only its provider's key.
 @MainActor @Suite struct LiveTests {
     nonisolated static func key(_ p: Provider) -> String? {
         let name = switch p {
@@ -19,8 +19,9 @@ import Testing
     }
     nonisolated static let providers = Provider.allCases.filter { key($0) != nil }
 
-    nonisolated static let models = providers.flatMap(\.suggestedModels).filter {
-        ProcessInfo.processInfo.environment["VISTAZO_LIVE_MODEL"] ?? $0.model == $0.model
+    nonisolated static let models = providers.flatMap { provider in
+        ProcessInfo.processInfo.environment["VISTAZO_LIVE_MODEL"].map { [AIModel(provider: provider, model: $0, name: $0)] }
+            ?? provider.suggestedModels
     }
 
     @Test(arguments: providers) func suggestedModelsExist(provider: Provider) async throws {
