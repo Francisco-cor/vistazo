@@ -188,6 +188,9 @@ import Testing
         try await shoot(HistoryView(history: store, settings: settings, pool: pool) {}.frame(width: 900, height: 560), folder, "5-history")
         try await shoot(GeneralSettings(settings: settings) { _ in }.frame(width: 580, height: 500), folder, "6-general")
         try await shoot(ProvidersSettings(settings: settings).frame(width: 580, height: 500), folder, "7-providers")
+        settings[.chatgpt].hasKey = false
+        try await shoot(ProvidersSettings(settings: settings, provider: .chatgpt).frame(width: 580, height: 500), folder, "9-chatgpt")
+        try await shoot(ProvidersSettings(settings: settings, provider: .opencodeGo).frame(width: 580, height: 500), folder, "9-opencode")
         try await shoot(HistorySettings(settings: settings, history: store) {}.frame(width: 580, height: 500), folder, "8-history-settings")
     }
 

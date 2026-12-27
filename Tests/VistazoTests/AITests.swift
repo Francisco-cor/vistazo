@@ -25,6 +25,29 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
         #expect(content[0][0]["image_url"] as? String == "data:image/png;base64,\(base64)")
     }
 
+    @Test func chatGPTPlan() throws {
+        let (r, b) = try body(.chatgpt)
+        #expect(r.url?.absoluteString == "https://api.openai.com/v1/responses")
+        // OpenAI rejects any other field on this route.
+        #expect(Set(b.keys) == ["model", "instructions", "stream", "store", "input"])
+        #expect(b["store"] as? Bool == false && b["stream"] as? Bool == true)
+    }
+
+    @Test(arguments: [(Provider.deepseek, "https://api.deepseek.com/chat/completions"),
+                      (.opencodeGo, "https://opencode.ai/inference/go/openai/v1/chat/completions")])
+    func chatCompletions(provider: Provider, url: String) throws {
+        let (r, b) = try body(provider)
+        #expect(r.url?.absoluteString == url)
+        #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer KEY")
+        #expect(r.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("Vistazo/") == true)
+        #expect((r.value(forHTTPHeaderField: "x-opencode-session") != nil) == (provider == .opencodeGo))
+        let messages = try #require(b["messages"] as? [[String: Any]])
+        #expect(messages.map { $0["role"] as! String } == ["system", "user", "assistant", "user"])
+        let parts = try #require(messages[1]["content"] as? [[String: Any]])
+        #expect((parts[0]["image_url"] as? [String: String]) == ["url": "data:image/png;base64,\(base64)"])
+        #expect(messages[2]["content"] as? String == "A door.")
+    }
+
     @Test func anthropic() throws {
         let (r, b) = try body(.anthropic)
         #expect(r.url?.absoluteString == "https://api.anthropic.com/v1/messages")
@@ -55,6 +78,15 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
         #expect(try read(.openai, #"{"type":"response.output_text.delta","delta":"Hi"}"#) == [.text("Hi")])
         #expect(try read(.anthropic, #"{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Hi"}}"#) == [.text("Hi")])
         #expect(try read(.google, #"{"candidates":[{"content":{"parts":[{"text":"plan","thought":true},{"text":"Hi"}]},"finishReason":"STOP"}]}"#) == [.text("Hi"), .end(nil)])
+    }
+
+    @Test(arguments: [Provider.deepseek, .opencodeGo]) func chatCompletions(p: Provider) throws {
+        #expect(try read(p, #"{"choices":[{"delta":{"role":"assistant","content":null,"reasoning_content":"hmm"},"finish_reason":null}]}"#).isEmpty)
+        #expect(try read(p, #"{"choices":[{"delta":{"content":"Hi"},"finish_reason":null}]}"#) == [.text("Hi")])
+        #expect(try read(p, #"{"choices":[{"delta":{"content":""},"finish_reason":"stop"}]}"#) == [.end(nil)])
+        #expect(try read(p, #"{"choices":[{"delta":{},"finish_reason":"length"}]}"#) == [.end(.truncated)])
+        #expect(try read(p, #"{"choices":[],"usage":{"total_tokens":3}}"#).isEmpty)
+        #expect(try WireFormat.events(p, line: ": keep-alive").isEmpty)
     }
 
     @Test func reasoningIsNotShown() throws {
@@ -93,11 +125,23 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
         let json = #"{"models":[{"name":"models/gemini-3.8-flash","displayName":"Gemini 3.8 Flash","supportedGenerationMethods":["generateContent"]},{"name":"models/gemini-embedding-1","supportedGenerationMethods":["embedContent"]},{"name":"models/gemini-3.8-flash-tts","supportedGenerationMethods":["generateContent"]}]}"#
         #expect(try WireFormat.parseModels(.google, data: Data(json.utf8)).map(\.model) == ["gemini-3.8-flash"])
     }
+    @Test func chatGPT() throws {
+        let json = #"{"models":[{"slug":"gpt-6.2-sol","display_name":"GPT-6.2 Sol","visibility":"list"},{"slug":"internal","display_name":"X","visibility":"hide"}]}"#
+        #expect(try WireFormat.parseModels(.chatgpt, data: Data(json.utf8)).map(\.name) == ["GPT-6.2 Sol"])
+    }
+    @Test func deepSeek() throws {
+        let json = #"{"object":"list","data":[{"id":"deepseek-flash"},{"id":"deepseek-pro"}]}"#
+        #expect(try WireFormat.parseModels(.deepseek, data: Data(json.utf8)).map(\.name) == ["DeepSeek Flash"])
+    }
+    @Test func openCodeGo() throws {
+        let json = #"{"data":[{"id":"kimi","name":"Kimi","type":"chat","modalities":{"input":["text","image/png"]}},{"id":"glm","name":"GLM","type":"chat","modalities":{"input":["text"]}},{"id":"jev","name":"Jev","type":"decision","modalities":{"input":["text","image/png"]}}]}"#
+        #expect(try WireFormat.parseModels(.opencodeGo, data: Data(json.utf8)).map(\.name) == ["Kimi"])
+    }
     @Test func garbage() { #expect(throws: AIError.badResponse) { try WireFormat.parseModels(.openai, data: Data("<html>".utf8)) } }
 }
 
 /// Answers every request from the closure, without a network.
-private final class FakeServer: URLProtocol {
+final class FakeServer: URLProtocol {
     nonisolated(unsafe) static var reply: (URLRequest) -> (Int, String) = { _ in (200, "") }
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -116,6 +160,10 @@ private final class FakeServer: URLProtocol {
     }
 }
 
+/// They share the fake server, so they take turns.
+@Suite(.serialized) enum NetworkTests {}
+
+extension NetworkTests {
 @MainActor @Suite(.serialized) struct ChatSessionTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "VistazoTests-\(UUID().uuidString)")
     private let settings: AppSettings
@@ -179,6 +227,22 @@ private final class FakeServer: URLProtocol {
         #expect(s.error != nil)
     }
 
+    @Test func planLimitAndEndedSession() async throws {
+        settings[.chatgpt].hasKey = true
+        settings.modelID = "chatgpt/gpt-6.2-sol"
+        FakeServer.reply = { _ in (429, #"{"error":{"code":"subscription_sharing_usage_limit_exceeded","message":"limit"}}"#) }
+        let s = session()
+        s.send("Hi")
+        try await settle(s)
+        #expect(s.reachedPlanLimit && s.canRetry)
+
+        let ended = ChatSession(captureData: s.captureData, settings: settings, history: history, client: FakeServer.client, key: { _ in throw AIError.signedOut })
+        ended.send("Hi")
+        try await settle(ended)
+        #expect(!ended.reachedPlanLimit && ended.error != nil)
+        #expect(!settings[.chatgpt].hasKey)
+    }
+
     @Test func historyCanBeOff() async throws {
         FakeServer.reply = { _ in (200, Self.answer) }
         settings.keepHistory = false
@@ -218,6 +282,7 @@ private final class FakeServer: URLProtocol {
         settings.update(.anthropic, available: [AIModel(provider: .anthropic, model: "next", name: "Next")])
         #expect(settings.currentModel?.model == "next")
     }
+}
 }
 
 @Test func markdownBlocks() {

@@ -1,12 +1,16 @@
 import Foundation
 
 enum Provider: String, Codable, CaseIterable, Identifiable {
-    case openai, anthropic, google
+    case openai, chatgpt, anthropic, google, deepseek
+    case opencodeGo = "opencode-go"
     var id: String { rawValue }
 
     var name: String {
         switch self {
         case .openai: "OpenAI (GPT)"
+        case .chatgpt: String(localized: "ChatGPT plan")
+        case .deepseek: "DeepSeek"
+        case .opencodeGo: "OpenCode Go"
         case .anthropic: "Anthropic (Claude)"
         case .google: "Google (Gemini)"
         }
@@ -14,13 +18,18 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
     var keyPage: URL {
         switch self {
         case .openai: URL(string: "https://platform.openai.com/api-keys")!
+        case .chatgpt: ChatGPTAccount.usagePage
+        case .deepseek: URL(string: "https://platform.deepseek.com/api_keys")!
+        case .opencodeGo: URL(string: "https://opencode.ai/go")!
         case .anthropic: URL(string: "https://platform.claude.com/settings/keys")!
         case .google: URL(string: "https://aistudio.google.com/apikey")!
         }
     }
     var baseURL: URL {
         switch self {
-        case .openai: URL(string: "https://api.openai.com")!
+        case .openai, .chatgpt: URL(string: "https://api.openai.com")!
+        case .deepseek: URL(string: "https://api.deepseek.com")!
+        case .opencodeGo: URL(string: "https://opencode.ai/inference/go")!
         case .anthropic: URL(string: "https://api.anthropic.com")!
         case .google: URL(string: "https://generativelanguage.googleapis.com")!
         }
@@ -30,6 +39,10 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
     var suggestedModels: [AIModel] {
         let list: [(String, String)] = switch self {
         case .openai: [("gpt-6.3-astra", "GPT-6.3 Astra"), ("gpt-6.2-sol", "GPT-6.2 Sol"), ("gpt-6-luna", "GPT-6 Luna")]
+        case .chatgpt: [("gpt-6.2-sol", "GPT-6.2 Sol"), ("gpt-6.1-sol", "GPT-6.1 Sol")]
+        // The only DeepSeek model that looks at images.
+        case .deepseek: [("deepseek-flash", "DeepSeek Flash")]
+        case .opencodeGo: [("kimi-k3.1-pro", "Kimi K3.1 Pro"), ("gpt-6-luna", "GPT-6 Luna"), ("claude-haiku-5-5", "Claude Haiku 5.5")]
         case .anthropic: [("claude-opus-5-6", "Claude Opus 5.6"), ("claude-sonnet-5-6", "Claude Sonnet 5.6"), ("claude-haiku-5-5", "Claude Haiku 5.5")]
         case .google: [("gemini-4-carbon", "Gemini 4 Carbon"), ("gemini-4-neon", "Gemini 4 Neon"), ("gemini-3.8-flash", "Gemini 3.8 Flash")]
         }
@@ -67,16 +80,20 @@ enum AIError: LocalizedError, Equatable {
     case http(status: Int, message: String)
     case provider(String)
     case interrupted, badResponse, missingKey(Provider), badImage
+    /// The ChatGPT session ended, or the limit of the plan was reached.
+    case signedOut, planLimit
 
     var errorDescription: String? {
         switch self {
-        case .http(401, let m), .http(403, let m): String(localized: "The API key was rejected.") + " " + m
+        case .http(401, let m): String(localized: "The API key was rejected.") + " " + m
         case .http(429, let m): String(localized: "Rate limit or quota reached.") + " " + m
         case .http(let status, let m): m.isEmpty ? "HTTP \(status)" : "\(m) (HTTP \(status))"
         case .provider(let m): m
         case .interrupted: String(localized: "The connection closed before the answer was complete.")
         case .badResponse: String(localized: "The provider sent a response that could not be read.")
         case .missingKey(let p): String(localized: "There is no API key for \(p.name). Add it in Settings.")
+        case .signedOut: String(localized: "Your ChatGPT session ended. Sign in again in Settings.")
+        case .planLimit: String(localized: "You reached the usage limit of your ChatGPT plan, or the one you set for Vistazo.")
         case .badImage: String(localized: "The image could not be prepared.")
         }
     }

@@ -3,7 +3,7 @@ import Testing
 @testable import Vistazo
 
 /// Real requests, billed to your account. They run only for the providers whose key is set:
-/// ANTHROPIC_API_KEY=… OPENAI_API_KEY=… GOOGLE_API_KEY=… swift test --filter LiveTests
+/// ANTHROPIC_API_KEY=… OPENAI_API_KEY=… GOOGLE_API_KEY=… DEEPSEEK_API_KEY=… OPENCODE_API_KEY=… swift test --filter LiveTests
 /// VISTAZO_LIVE_MODEL=claude-haiku-5-5 asks only that model.
 @MainActor @Suite struct LiveTests {
     nonisolated static func key(_ p: Provider) -> String? {
@@ -11,6 +11,9 @@ import Testing
         case .openai: "OPENAI_API_KEY"
         case .anthropic: "ANTHROPIC_API_KEY"
         case .google: "GOOGLE_API_KEY"
+        case .deepseek: "DEEPSEEK_API_KEY"
+        case .opencodeGo: "OPENCODE_API_KEY"
+        case .chatgpt: "CHATGPT_ACCESS_TOKEN"
         }
         return ProcessInfo.processInfo.environment[name].flatMap { $0.isEmpty ? nil : $0 }
     }

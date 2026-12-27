@@ -30,6 +30,7 @@ struct ChatView: View {
                             HStack(alignment: .firstTextBaseline) {
                                 Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled)
                                 Spacer()
+                                if session.reachedPlanLimit { Link("Manage usage", destination: ChatGPTAccount.usagePage).buttonStyle(.borderedProminent) }
                                 if session.canRetry { Button("Retry", action: session.answer) }
                             }
                             .font(.callout)
@@ -64,6 +65,7 @@ struct ChatView: View {
                     .onSubmit(send)
                 HStack {
                     ModelPicker(settings: settings).fixedSize()
+                    PlanNotice(settings: settings)
                     Spacer()
                     if session.isAnswering {
                         Button("Stop", systemImage: "stop.fill", action: session.stop)

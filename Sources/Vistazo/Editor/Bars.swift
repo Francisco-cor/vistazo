@@ -156,7 +156,10 @@ struct ActionsBar: View {
                     .buttonStyle(BarButtonStyle(isOn: model.isAsking))
                     .help("Ask a model about this capture (⌘↩)")
             }
-            if model.isAsking { askRow }
+            if model.isAsking {
+                askRow
+                PlanNotice(settings: settings).padding(.bottom, 3)
+            }
         }
         .padding(7)
         .modifier(BarBackground())
@@ -166,7 +169,7 @@ struct ActionsBar: View {
     @ViewBuilder private var askRow: some View {
         if settings.usableModels.isEmpty {
             HStack {
-                Text("Add an API key for OpenAI, Anthropic or Google to ask about your captures.").font(.callout)
+                Text("Connect an AI provider to ask about your captures.").font(.callout)
                 Spacer()
                 Button("Open Settings") { model.perform(.openSettings) }
             }
@@ -210,6 +213,21 @@ struct ActionsBar: View {
 
     private func button(_ title: LocalizedStringKey, _ symbol: String, _ action: EditorAction) -> some View {
         Button { model.perform(action) } label: { label(title, symbol) }.buttonStyle(BarButtonStyle())
+    }
+}
+
+/// Shown whenever a question would use the allowance of the ChatGPT plan.
+struct PlanNotice: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        if settings.currentModel?.provider == .chatgpt {
+            HStack(spacing: 6) {
+                Text("Using ChatGPT plan").foregroundStyle(.secondary)
+                Link("Manage usage", destination: ChatGPTAccount.usagePage)
+            }
+            .font(.caption)
+        }
     }
 }
 

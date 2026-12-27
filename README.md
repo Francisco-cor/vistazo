@@ -15,8 +15,9 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 - **Accept, Save, Save As, Copy, Extract Text** (on-device OCR), **Share** or open in Preview.
 - **Ask AI:** pick a model, write a question and press Return. The capture is attached with your
   drawings, and the answer arrives in a floating window where you can keep asking.
-- **Providers:** OpenAI, Anthropic and Google, with your own API keys. Each provider's list of
-  models is read from its API, and you choose which ones appear in the menu.
+- **Providers:** OpenAI, Anthropic, Google, DeepSeek and OpenCode Go with your own API key, or your
+  **ChatGPT plan** by signing in. Each provider's list of models is read from its API, and you
+  choose which ones appear in the menu.
 - **History:** every question, by day, with its capture. Search it, continue a conversation,
   delete it, or have it cleaned up after some days.
 
@@ -51,6 +52,21 @@ The first time, Vistazo opens its settings with two things to do:
 Without a signing certificate the app is signed ad hoc, and macOS asks for the permission again
 after every rebuild.
 
+## Providers
+
+| Provider | Connects with | Models |
+| --- | --- | --- |
+| OpenAI, Anthropic, Google | API key | Those that accept images |
+| ChatGPT plan | *Continue with ChatGPT* in the browser | Those of your plan. Uses its allowance or credits |
+| DeepSeek | API key | DeepSeek Flash, the only one that accepts images |
+| OpenCode Go | API key | Those of Go that accept images |
+
+The ChatGPT sign-in follows OpenAI's [program for open-source apps](https://developers.openai.com/siwc/token-sharing-open-source).
+You can review or limit what Vistazo uses in [ChatGPT › Usage](https://chatgpt.com/settings/usage).
+
+OpenCode says Go is [meant for coding agents](https://opencode.ai/docs/go) and watches for other kinds
+of traffic, so check that this use suits your plan.
+
 ## Keys
 
 | Key | Action |
@@ -67,10 +83,10 @@ after every rebuild.
 
 - A capture leaves your Mac only when you press Send, and goes straight to the provider you chose.
   There is no server of ours and no telemetry.
-- API keys are kept in the macOS keychain.
+- API keys and the ChatGPT session are kept in the macOS keychain.
 - The history is stored unencrypted in `~/Library/Application Support/Vistazo/History`. You can turn
   it off.
-- OpenAI requests are sent with `store: false`. Claude requests to recent models use Anthropic's
+- OpenAI and ChatGPT requests are sent with `store: false`. Claude requests to recent models use Anthropic's
   `fallbacks` option: if a safety filter declines a question, another Claude model may answer it.
 - Blurred or pixelated text can sometimes be reconstructed. To hide a password or an account number,
   cover it with a filled rectangle.
@@ -87,7 +103,7 @@ VISTAZO_SNAPSHOTS=/some/folder swift test --filter snapshots  # pictures of ever
 
 Capturas de pantalla para macOS al estilo de Spectacle, de KDE: eliges un área, dibujas encima ahí
 mismo y la copias, la guardas o **le preguntas a GPT, Claude o Gemini sobre ella** sin salir de la
-captura. Usa tus propias claves de API y guarda un historial de preguntas por día. La interfaz sale
+captura. Funciona con tus claves de API (también de DeepSeek y OpenCode Go) o con tu plan de ChatGPT, y guarda un historial de preguntas por día. La interfaz sale
 en español si tu Mac está en español.
 
 Para instalarla, sigue los comandos de [Install](#install). La primera vez hay que permitir la
@@ -95,4 +111,4 @@ grabación de pantalla y pulsar *Dárselo a Vistazo*, porque macOS ya usa ⌃⇧
 
 ## License
 
-[MIT](LICENSE). Vistazo is not affiliated with KDE, OpenAI, Anthropic or Google.
+[MIT](LICENSE). Vistazo is not affiliated with KDE, OpenAI, Anthropic, Google, DeepSeek or OpenCode.

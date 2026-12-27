@@ -29,7 +29,7 @@
 "Ask AI" = "Preguntar a la IA";
 "Ask a model about this capture (⌘↩)" = "Preguntar a un modelo sobre esta captura (⌘↩)";
 "Ask something about this capture…" = "Pregunta algo sobre esta captura…";
-"Add an API key for OpenAI, Anthropic or Google to ask about your captures." = "Añade una clave de API de OpenAI, Anthropic o Google para preguntar sobre tus capturas.";
+"Connect an AI provider to ask about your captures." = "Conecta un proveedor de IA para preguntar sobre tus capturas.";
 "Open Settings" = "Abrir Ajustes";
 "Send" = "Enviar";
 "Model" = "Modelo";
@@ -61,6 +61,33 @@
 "The provider could not answer." = "El proveedor no pudo responder.";
 "There is no API key for %@. Add it in Settings." = "No hay clave de API para %@. Añádela en Ajustes.";
 "Choose a model in Settings first." = "Primero elige un modelo en Ajustes.";
+
+/* ChatGPT plan */
+"ChatGPT plan" = "Plan de ChatGPT";
+"Use your ChatGPT plan" = "Usa tu plan de ChatGPT";
+"Continue with ChatGPT" = "Continuar con ChatGPT";
+"Use another account" = "Usar otra cuenta";
+"Finish signing in in your browser…" = "Termina de iniciar sesión en el navegador…";
+"Connected" = "Conectado";
+"Sign Out" = "Cerrar sesión";
+"Using ChatGPT plan" = "Usando el plan de ChatGPT";
+"Manage usage" = "Gestionar uso";
+"You're using your ChatGPT plan" = "Estás usando tu plan de ChatGPT";
+"Got it" = "Entendido";
+"The questions you ask with these models use your ChatGPT plan. You can manage the usage in the ChatGPT settings." = "Las preguntas que hagas con estos modelos usan tu plan de ChatGPT. Puedes gestionar el uso en los ajustes de ChatGPT.";
+"Questions use the allowance or credits of your ChatGPT plan instead of an API key. Vistazo does not see your ChatGPT conversations." = "Las preguntas usan el cupo o los créditos de tu plan de ChatGPT en lugar de una clave de API. Vistazo no ve tus conversaciones de ChatGPT.";
+"Signed out on this Mac, but OpenAI did not confirm it. You can disconnect Vistazo in the ChatGPT settings." = "Se cerró la sesión en este Mac, pero OpenAI no lo confirmó. Puedes desconectar Vistazo en los ajustes de ChatGPT.";
+"The sign-in was cancelled." = "Se canceló el inicio de sesión.";
+"You signed in, but did not allow the use of your ChatGPT plan." = "Iniciaste sesión, pero no permitiste usar tu plan de ChatGPT.";
+"The sign-in took too long. Try again." = "El inicio de sesión tardó demasiado. Inténtalo de nuevo.";
+"OpenAI's answer could not be verified." = "No se pudo verificar la respuesta de OpenAI.";
+"Your ChatGPT session ended. Sign in again in Settings." = "Tu sesión de ChatGPT terminó. Vuelve a iniciarla en Ajustes.";
+"You reached the usage limit of your ChatGPT plan, or the one you set for Vistazo." = "Llegaste al límite de uso de tu plan de ChatGPT, o al que fijaste para Vistazo.";
+"Vistazo is connected" = "Vistazo está conectado";
+"Vistazo could not connect" = "Vistazo no se pudo conectar";
+"You can close this page." = "Puedes cerrar esta página.";
+"Go back to Vistazo to see what happened." = "Vuelve a Vistazo para ver qué pasó.";
+"OpenCode Go is meant for coding agents, and OpenCode watches for other kinds of traffic. Check that this use suits your plan." = "OpenCode Go está pensado para agentes de código y OpenCode vigila otros tipos de tráfico. Comprueba que este uso encaja con tu plan.";
 
 /* History */
 "History" = "Historial";
@@ -96,7 +123,8 @@
 "Folder" = "Carpeta";
 "Choose…" = "Elegir…";
 "Provider" = "Proveedor";
-"A capture is sent only when you press Send, straight from this Mac to the provider you chose. Your provider bills the use of the API." = "Una captura solo se envía cuando pulsas Enviar, directamente desde este Mac al proveedor que elegiste. El proveedor te cobra el uso de la API.";
+"A capture is sent only when you press Send, straight from this Mac to the provider you chose." = "Una captura solo se envía cuando pulsas Enviar, directamente desde este Mac al proveedor que elegiste.";
+"Your provider bills the use of the API." = "El proveedor te cobra el uso de la API.";
 "API key" = "Clave de API";
 "Remove" = "Quitar";
 "Saved in the keychain" = "Guardada en el llavero";

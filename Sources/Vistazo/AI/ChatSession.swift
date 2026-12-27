@@ -7,6 +7,8 @@ final class ChatSession: ObservableObject {
     /// The answer being received, or nil.
     @Published private(set) var partial: String?
     @Published private(set) var error: String?
+    /// The ChatGPT plan has no allowance left; the user can review it on OpenAI's page.
+    @Published private(set) var reachedPlanLimit = false
     @Published var draft = ""
 
     let captureData: Data?
@@ -14,13 +16,13 @@ final class ChatSession: ObservableObject {
     private let settings: AppSettings
     private let history: HistoryStore
     private let client: AIClient
-    private let key: (Provider) -> String?
+    private let key: (Provider) async throws -> String
     private var attachment: ImageAttachment?
     private var task: Task<Void, Never>?
     private var isSaved: Bool
 
     init(conversation: Conversation = Conversation(), captureData: Data?, isSaved: Bool = false, settings: AppSettings,
-         history: HistoryStore, client: AIClient = AIClient(), key: @escaping (Provider) -> String? = Keychain.read) {
+         history: HistoryStore, client: AIClient = AIClient(), key: @escaping (Provider) async throws -> String = Keychain.credential) {
         self.conversation = conversation
         self.captureData = captureData
         self.isSaved = isSaved
@@ -46,12 +48,9 @@ final class ChatSession: ObservableObject {
     func answer() {
         guard canRetry else { return }
         error = nil
+        reachedPlanLimit = false
         guard let model = settings.currentModel else {
             error = String(localized: "Choose a model in Settings first.")
-            return
-        }
-        guard let key = key(model.provider), !key.isEmpty else {
-            error = AIError.missingKey(model.provider).localizedDescription
             return
         }
         partial = ""
@@ -61,7 +60,8 @@ final class ChatSession: ObservableObject {
             do {
                 if attachment == nil { attachment = image.flatMap { ImageFile.attachment($0) } }
                 guard let attachment else { throw AIError.badImage }
-                for try await event in client.stream(model, key: key, messages: messages, image: attachment) {
+                let key = try await key(model.provider)
+                for try await event in client.stream(model, key: key, messages: messages, image: attachment, conversation: conversation.id) {
                     switch event {
                     case .text(let t): partial? += t
                     case .end(let n): notice = n
@@ -71,6 +71,8 @@ final class ChatSession: ObservableObject {
             } catch {
                 if Task.isCancelled { notice = .stopped } else {
                     self.error = error.localizedDescription
+                    reachedPlanLimit = error as? AIError == .planLimit
+                    if error as? AIError == .signedOut { settings[.chatgpt].hasKey = false }
                     notice = .stopped
                 }
             }

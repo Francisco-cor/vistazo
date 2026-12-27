@@ -14,7 +14,7 @@ enum WireFormat {
     // MARK: Requests
 
     static func chat(_ model: AIModel, key: String, messages: [ChatMessage], image: ImageAttachment,
-                     base: URL? = nil) throws -> URLRequest {
+                     conversation: UUID = UUID(), base: URL? = nil) throws -> URLRequest {
         let base = base ?? model.provider.baseURL
         let base64 = image.data.base64EncodedString()
         let firstUser = messages.firstIndex { $0.role == .user }
@@ -23,7 +23,7 @@ enum WireFormat {
         var query: [URLQueryItem] = []
 
         switch model.provider {
-        case .openai:
+        case .openai, .chatgpt:
             path = "v1/responses"
             body = [
                 "model": model.model, "instructions": instructions, "stream": true, "store": false,
@@ -34,6 +34,18 @@ enum WireFormat {
                                         "image_url": "data:\(image.mimeType);base64,\(base64)"], at: 0)
                     }
                     return ["role": m.role.rawValue, "content": content]
+                },
+            ]
+        case .deepseek, .opencodeGo:
+            path = model.provider == .deepseek ? "chat/completions" : "openai/v1/chat/completions"
+            body = [
+                "model": model.model, "stream": true,
+                "messages": [["role": "system", "content": instructions]] + messages.enumerated().map { i, m -> JSON in
+                    guard i == firstUser else { return ["role": m.role.rawValue, "content": m.text] }
+                    return ["role": "user", "content": [
+                        ["type": "image_url", "image_url": ["url": "data:\(image.mimeType);base64,\(base64)"]],
+                        ["type": "text", "text": m.text],
+                    ] as [JSON]]
                 },
             ]
         case .anthropic:
@@ -75,6 +87,10 @@ enum WireFormat {
         if model.provider == .anthropic, claudeFallback(model.model) {
             request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         }
+        if model.provider == .opencodeGo {
+            // OpenCode asks clients to say who they are and to keep one ID per conversation.
+            request.setValue(conversation.uuidString.lowercased(), forHTTPHeaderField: "x-opencode-session")
+        }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         return request
     }
@@ -82,7 +98,8 @@ enum WireFormat {
     static func models(_ provider: Provider, key: String, base: URL? = nil) -> URLRequest {
         let base = base ?? provider.baseURL
         let url = switch provider {
-        case .openai: base.appending(path: "v1/models")
+        case .openai, .chatgpt, .opencodeGo: base.appending(path: "v1/models")
+        case .deepseek: base.appending(path: "models")
         case .anthropic: base.appending(path: "v1/models").appending(queryItems: [.init(name: "limit", value: "1000")])
         case .google: base.appending(path: "v1beta/models").appending(queryItems: [.init(name: "pageSize", value: "1000")])
         }
@@ -92,8 +109,10 @@ enum WireFormat {
     private static func authorized(_ provider: Provider, key: String, url: URL) -> URLRequest {
         // Reasoning models can stay silent for a while before the first word.
         var r = URLRequest(url: url, timeoutInterval: 300)
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        r.setValue("Vistazo/\(version)", forHTTPHeaderField: "User-Agent")
         switch provider {
-        case .openai: r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        case .openai, .chatgpt, .deepseek, .opencodeGo: r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         case .anthropic:
             r.setValue(key, forHTTPHeaderField: "x-api-key")
             r.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
@@ -124,7 +143,21 @@ enum WireFormat {
         guard let json = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? JSON else { throw AIError.badResponse }
 
         switch provider {
-        case .openai:
+        case .deepseek, .opencodeGo:
+            if json["error"] != nil { throw AIError.provider(errorMessage(json) ?? String(localized: "The provider could not answer.")) }
+            guard let choice = (json["choices"] as? [JSON])?.first else { return [] }
+            var out: [Event] = []
+            // The reasoning comes apart, in `reasoning_content`, and is not shown.
+            if let text = (choice["delta"] as? JSON)?["content"] as? String, !text.isEmpty { out.append(.text(text)) }
+            switch choice["finish_reason"] as? String {
+            case nil: break
+            case "length": out.append(.end(.truncated))
+            case "content_filter": out.append(.end(.refused))
+            case "insufficient_system_resource": out.append(.end(.stopped))
+            default: out.append(.end(nil))
+            }
+            return out
+        case .openai, .chatgpt:
             switch json["type"] as? String {
             case "response.output_text.delta", "response.refusal.delta":
                 return [.text(json["delta"] as? String ?? "")]
@@ -133,6 +166,7 @@ enum WireFormat {
                 let details = (json["response"] as? JSON)?["incomplete_details"] as? JSON
                 return [.end(details?["reason"] as? String == "content_filter" ? .refused : .truncated)]
             case "response.failed":
+                if isPlanLimit(json["response"] as? JSON ?? [:]) { throw AIError.planLimit }
                 throw AIError.provider(errorMessage(json["response"] as? JSON ?? [:]) ?? String(localized: "The provider could not answer."))
             case "error":
                 throw AIError.provider(json["message"] as? String ?? errorMessage(json) ?? String(localized: "The provider could not answer."))
@@ -171,7 +205,12 @@ enum WireFormat {
         }
     }
 
-    static func errorMessage(_ json: JSON) -> String? { (json["error"] as? JSON)?["message"] as? String }
+    static func errorMessage(_ json: JSON) -> String? {
+        (json["error"] as? JSON)?["message"] as? String ?? json["detail"] as? String
+    }
+    static func isPlanLimit(_ json: JSON) -> Bool {
+        (json["error"] as? JSON)?["code"] as? String == "subscription_sharing_usage_limit_exceeded"
+    }
 
     // MARK: Model lists
 
@@ -192,6 +231,26 @@ enum WireFormat {
                         && !has(id, ["audio", "realtime", "transcribe", "tts", "image", "search", "live", "instruct", "translate"])
                 }
                 .map { AIModel(provider: .openai, model: $0, name: openAIName($0)) }
+        case .chatgpt:
+            guard let list = json["models"] as? [JSON] else { throw AIError.badResponse }
+            return list.compactMap { m in
+                guard let id = m["slug"] as? String, m["visibility"] as? String == "list" else { return nil }
+                if let inputs = m["input_modalities"] as? [String], !inputs.contains("image") { return nil }
+                return AIModel(provider: .chatgpt, model: id, name: m["display_name"] as? String ?? id)
+            }
+        case .deepseek:
+            guard let list = json["data"] as? [JSON] else { throw AIError.badResponse }
+            // The list does not say which models see; the documentation names only Flash.
+            return list.compactMap { $0["id"] as? String }.filter { has($0, ["flash", "vision"]) }.map {
+                AIModel(provider: .deepseek, model: $0, name: $0.split(separator: "-").map { $0 == "deepseek" ? "DeepSeek" : $0.capitalized }.joined(separator: " "))
+            }
+        case .opencodeGo:
+            guard let list = json["data"] as? [JSON] else { throw AIError.badResponse }
+            return list.compactMap { m in
+                guard let id = m["id"] as? String, m["type"] as? String == "chat",
+                      ((m["modalities"] as? JSON)?["input"] as? [String] ?? []).contains(where: { $0.hasPrefix("image") }) else { return nil }
+                return AIModel(provider: .opencodeGo, model: id, name: m["name"] as? String ?? id)
+            }
         case .anthropic:
             guard let list = json["data"] as? [JSON] else { throw AIError.badResponse }
             return list.compactMap { m in
@@ -228,11 +287,11 @@ struct AIClient {
     var base: URL?
 
     func stream(_ model: AIModel, key: String, messages: [ChatMessage],
-                image: ImageAttachment) -> AsyncThrowingStream<WireFormat.Event, Error> {
+                image: ImageAttachment, conversation: UUID = UUID()) -> AsyncThrowingStream<WireFormat.Event, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let request = try WireFormat.chat(model, key: key, messages: messages, image: image, base: base)
+                    let request = try WireFormat.chat(model, key: key, messages: messages, image: image, conversation: conversation, base: base)
                     let (bytes, response) = try await session.bytes(for: request)
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200..<300).contains(status) else {
@@ -266,6 +325,7 @@ struct AIClient {
 
     private static func httpError(_ status: Int, _ body: Data) -> AIError {
         let json = (try? JSONSerialization.jsonObject(with: body)) as? WireFormat.JSON
+        if let json, WireFormat.isPlanLimit(json) { return .planLimit }
         return .http(status: status, message: json.flatMap(WireFormat.errorMessage) ?? "")
     }
 }

@@ -1,36 +1,43 @@
 import Foundation
 import Security
 
-/// API keys live in the login keychain, never in the preferences file.
+/// API keys and sign-in tokens live in the login keychain, never in the preferences file.
 enum Keychain {
-    private static func query(_ p: Provider) -> [CFString: Any] {
+    private static func query(_ account: String) -> [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: "io.github.francisco-cor.vistazo.apikey",
-         kSecAttrAccount: p.rawValue]
+         kSecAttrAccount: account]
     }
 
-    static func read(_ p: Provider) -> String? {
-        var q = query(p)
+    static func read(_ account: String) -> String? {
+        var q = query(account)
         q[kSecReturnData] = true
         var out: CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
-    static func write(_ key: String, for p: Provider) throws {
-        let data = Data(key.utf8)
-        var status = SecItemUpdate(query(p) as CFDictionary, [kSecValueData: data] as CFDictionary)
+    static func write(_ secret: String, for account: String) throws {
+        let data = Data(secret.utf8)
+        var status = SecItemUpdate(query(account) as CFDictionary, [kSecValueData: data] as CFDictionary)
         if status == errSecItemNotFound {
-            var q = query(p)
+            var q = query(account)
             q[kSecValueData] = data
-            q[kSecAttrLabel] = "Vistazo – \(p.name)"
+            q[kSecAttrLabel] = "Vistazo – \(account)"
             status = SecItemAdd(q as CFDictionary, nil)
         }
         guard status == errSecSuccess else { throw failure(status) }
     }
 
-    static func delete(_ p: Provider) throws {
-        let status = SecItemDelete(query(p) as CFDictionary)
+    static func delete(_ account: String) throws {
+        let status = SecItemDelete(query(account) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw failure(status) }
+    }
+
+    /// What goes in the request: the saved API key, or a fresh token of the ChatGPT account.
+    static func credential(_ p: Provider) async throws -> String {
+        if p == .chatgpt { return try await ChatGPTAccount.shared.accessToken() }
+        guard let key = read(p.rawValue), !key.isEmpty else { throw AIError.missingKey(p) }
+        return key
     }
 
     private static func failure(_ s: OSStatus) -> Error {

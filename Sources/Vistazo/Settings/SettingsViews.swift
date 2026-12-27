@@ -100,7 +100,7 @@ struct GeneralSettings: View {
 
 struct ProvidersSettings: View {
     @ObservedObject var settings: AppSettings
-    @State private var provider = Provider.openai
+    @State var provider = Provider.openai
 
     var body: some View {
         Form {
@@ -108,10 +108,12 @@ struct ProvidersSettings: View {
                 Picker("Provider", selection: $provider) {
                     ForEach(Provider.allCases) { Text($0.name).tag($0) }
                 }
-                .pickerStyle(.segmented).labelsHidden()
             } footer: {
-                Text("A capture is sent only when you press Send, straight from this Mac to the provider you chose. Your provider bills the use of the API.")
-                    .font(.callout).foregroundStyle(.secondary)
+                VStack(alignment: .leading) {
+                    Text("A capture is sent only when you press Send, straight from this Mac to the provider you chose.")
+                    if provider != .chatgpt { Text("Your provider bills the use of the API.") }
+                }
+                .font(.callout).foregroundStyle(.secondary)
             }
             ProviderSection(settings: settings, provider: provider).id(provider)
         }
@@ -129,19 +131,11 @@ private struct ProviderSection: View {
 
     var body: some View {
         let state = settings[provider]
-        Section("API key") {
-            if state.hasKey {
-                LabeledContent {
-                    Button("Remove", role: .destructive, action: remove)
-                } label: { Label("Saved in the keychain", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
-            }
-            HStack {
-                SecureField("API key", text: $key, prompt: Text(state.hasKey ? "Paste a new key to replace it" : "Paste your key"))
-                    .labelsHidden().onSubmit(save)
-                Button("Save", action: save).disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isBusy)
-            }
-            Link("Get a key", destination: provider.keyPage)
+        if provider == .chatgpt {
+            ChatGPTSection(settings: settings, refresh: refresh)
             if let error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
+        } else {
+            keySection
         }
         Section {
             if state.available.count > 8 { TextField("Filter", text: $filter, prompt: Text("Filter models")).labelsHidden() }
@@ -166,6 +160,29 @@ private struct ProviderSection: View {
         }
     }
 
+    @ViewBuilder private var keySection: some View {
+        let state = settings[provider]
+        Section {
+            if state.hasKey {
+                LabeledContent {
+                    Button("Remove", role: .destructive, action: remove)
+                } label: { Label("Saved in the keychain", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+            }
+            HStack {
+                SecureField("API key", text: $key, prompt: Text(state.hasKey ? "Paste a new key to replace it" : "Paste your key"))
+                    .labelsHidden().onSubmit(save)
+                Button("Save", action: save).disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isBusy)
+            }
+            Link("Get a key", destination: provider.keyPage)
+            if let error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
+        } header: { Text("API key") } footer: {
+            if provider == .opencodeGo {
+                Text("OpenCode Go is meant for coding agents, and OpenCode watches for other kinds of traffic. Check that this use suits your plan.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
     private func save() {
         let value = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, !isBusy else { return }
@@ -176,7 +193,7 @@ private struct ProviderSection: View {
             do {
                 // The list request also proves that the key works, before it replaces a good one.
                 let models = try await AIClient().models(provider, key: value)
-                try Keychain.write(value, for: provider)
+                try Keychain.write(value, for: provider.rawValue)
                 settings[provider].hasKey = true
                 settings.update(provider, available: models)
                 key = ""
@@ -189,16 +206,101 @@ private struct ProviderSection: View {
         defer { isBusy = false }
         error = nil
         do {
-            guard let saved = Keychain.read(provider) else { throw AIError.missingKey(provider) }
+            let saved = try await Keychain.credential(provider)
             settings.update(provider, available: try await AIClient().models(provider, key: saved))
         } catch { self.error = error.localizedDescription }
     }
 
     private func remove() {
         do {
-            try Keychain.delete(provider)
+            try Keychain.delete(provider.rawValue)
             settings[provider].hasKey = false
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// Sign in with ChatGPT, following OpenAI's guidelines for apps that use the user's plan.
+private struct ChatGPTSection: View {
+    @ObservedObject var settings: AppSettings
+    var refresh: () async -> Void
+    @State private var email: String?
+    @State private var hasAccount = false
+    @State private var signingIn: Task<Void, Never>?
+    @State private var error: String?
+    @State private var welcome = false
+    @AppStorage("chatGPTWelcomeShown") private var welcomeShown = false
+
+    var body: some View {
+        Section {
+            if settings[.chatgpt].hasKey {
+                LabeledContent {
+                    Button("Sign Out", role: .destructive, action: signOut)
+                } label: {
+                    Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    if let email { Text(email) }
+                }
+                LabeledContent("Using ChatGPT plan") { Link("Manage usage", destination: ChatGPTAccount.usagePage) }
+            } else if signingIn != nil {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Finish signing in in your browser…")
+                    Spacer()
+                    Button("Cancel") { signingIn?.cancel() }
+                }
+            } else {
+                HStack {
+                    Button { signIn(newAccount: false) } label: {
+                        Text("Continue with ChatGPT").font(.body.weight(.medium)).foregroundStyle(.white)
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .background(.black, in: Capsule()).overlay(Capsule().strokeBorder(.white.opacity(0.25)))
+                    }
+                    .buttonStyle(.plain)
+                    if hasAccount { Button("Use another account") { signIn(newAccount: true) }.buttonStyle(.link) }
+                }
+            }
+            if let error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
+        } header: { Text("Use your ChatGPT plan") } footer: {
+            Text("Questions use the allowance or credits of your ChatGPT plan instead of an API key. Vistazo does not see your ChatGPT conversations.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        .task(id: settings[.chatgpt].hasKey) {
+            let record = await ChatGPTAccount.shared.record
+            email = record.email
+            hasAccount = record.clientID != nil
+        }
+        .onDisappear { signingIn?.cancel() }
+        .alert("You're using your ChatGPT plan", isPresented: $welcome) {
+            Button("Got it") {}
+        } message: { Text("The questions you ask with these models use your ChatGPT plan. You can manage the usage in the ChatGPT settings.") }
+    }
+
+    private func signIn(newAccount: Bool) {
+        error = nil
+        signingIn = Task {
+            defer { signingIn = nil }
+            do {
+                try await ChatGPTAccount.shared.signIn(newAccount: newAccount) { url in
+                    DispatchQueue.main.async { NSWorkspace.shared.open(url) }
+                }
+                settings[.chatgpt].hasKey = true
+                NSApp.activate()
+                if !welcomeShown { welcome = true; welcomeShown = true }
+                await refresh()
+            } catch is CancellationError {
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func signOut() {
+        error = nil
+        settings[.chatgpt].hasKey = false
+        Task {
+            do {
+                if try await !ChatGPTAccount.shared.signOut() {
+                    error = String(localized: "Signed out on this Mac, but OpenAI did not confirm it. You can disconnect Vistazo in the ChatGPT settings.")
+                }
+            } catch { self.error = error.localizedDescription }
+        }
     }
 }
 
