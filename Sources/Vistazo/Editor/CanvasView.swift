@@ -91,6 +91,10 @@ final class CanvasView: NSView, NSTextViewDelegate {
         actionsBar.frame = place.actions
         toolsBar.isHidden = false
         actionsBar.isHidden = false
+        if model.asksFirst {
+            model.asksFirst = false
+            DispatchQueue.main.async { [weak self] in _ = self?.focusQuestion() }
+        }
     }
 
     // MARK: Drawing

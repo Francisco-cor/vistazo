@@ -82,7 +82,8 @@ final class CaptureSession {
     private let onEnd: () -> Void
     private var panels: [(model: EditorModel, panel: OverlayPanel)] = []
 
-    init(captures: [DisplayCapture], wholeScreen: Bool, settings: AppSettings,
+    /// `asking` opens the question box this time, however the user left it.
+    init(captures: [DisplayCapture], wholeScreen: Bool, asking: Bool = false, settings: AppSettings,
          onAsk: @escaping (CGImage, CGFloat, String, CGRect) -> Void, onAttach: ((CGImage, CGFloat) -> Void)? = nil,
          onSettings: @escaping () -> Void, onEnd: @escaping () -> Void) {
         self.settings = settings
@@ -94,7 +95,8 @@ final class CaptureSession {
         for capture in captures {
             let model = EditorModel(capture: capture)
             model.isAttaching = onAttach != nil
-            model.isAsking = settings.showsAsk && !model.isAttaching
+            model.isAsking = (settings.showsAsk || asking) && !model.isAttaching
+            model.asksFirst = asking
             model.askToggled = { [weak self, weak model] on in
                 self?.settings.showsAsk = on
                 self?.panels.filter { $0.model !== model }.forEach { $0.model.isAsking = on }

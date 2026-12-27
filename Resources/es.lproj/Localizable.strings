@@ -105,11 +105,6 @@
 "Close" = "Cerrar";
 "Done" = "Listo";
 "In the cloud" = "En la nube";
-"Click on the menu bar icon" = "Clic en el icono de la barra de menús";
-"Take a capture" = "Hacer una captura";
-"Show the menu" = "Mostrar el menú";
-"With a right click it always shows the menu." = "Con el clic derecho siempre muestra el menú.";
-"Click to capture, right-click for the menu" = "Clic para capturar, clic derecho para el menú";
 
 /* OpenCode Go */
 "%@ (text only)" = "%@ (solo texto)";
@@ -195,9 +190,11 @@
 "Delete the whole history?" = "¿Eliminar todo el historial?";
 
 /* Menu */
-"Capture Area" = "Capturar área";
+"Take Capture" = "Hacer captura";
+"Capture and Ask AI" = "Capturar y preguntar a la IA";
+"Recent Conversations" = "Conversaciones recientes";
+"All History…" = "Todo el historial…";
 "Capture Whole Screen" = "Capturar toda la pantalla";
 "Capture in 3 Seconds" = "Capturar en 3 segundos";
-"History…" = "Historial…";
 "Settings…" = "Ajustes…";
 "Quit Vistazo" = "Salir de Vistazo";

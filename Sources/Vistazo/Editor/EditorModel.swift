@@ -24,6 +24,8 @@ final class EditorModel: ObservableObject {
     /// Opening the box by hand puts the cursor in it. When it was already open it does not, so that
     /// ↩ and ⌘C still work on the capture.
     var focusesQuestion = false
+    /// Puts the cursor in the question as soon as there is an area.
+    var asksFirst = false
     /// Called when the user opens or closes the question box.
     var askToggled: (Bool) -> Void = { _ in }
     /// The capture is for a conversation that is already open, so accepting adds it there.

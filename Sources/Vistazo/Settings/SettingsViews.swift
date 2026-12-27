@@ -46,11 +46,6 @@ struct GeneralSettings: View {
                         }
                     }
                 }
-                Picker(selection: $settings.iconCaptures) {
-                    Text("Take a capture").tag(true)
-                    Text("Show the menu").tag(false)
-                } label: { SettingLabel("Click on the menu bar icon", "menubar.arrow.up.rectangle", .indigo) }
-                    .help("With a right click it always shows the menu.")
                 Toggle(isOn: $loginItem) { SettingLabel("Open at login", "power", .green) }.onChange(of: loginItem) { _, on in setLogin(on) }
                 if let loginError { note(LocalizedStringKey(loginError)) }
             }

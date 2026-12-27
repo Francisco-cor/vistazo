@@ -282,6 +282,46 @@ import Testing
         #expect(session.pending.map(\.image.width) == [result.width])
     }
 
+    @Test func captureAndAskPutsTheCursorInTheQuestion() async throws {
+        let settings = Self.settings()
+        let capture = CaptureSession(captures: [model.capture], wholeScreen: false, asking: true, settings: settings,
+                                     onAsk: { _, _, _, _ in }, onSettings: {}, onEnd: {})
+        let canvas = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible }?.canvas)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(canvas.window?.firstResponder === canvas)
+        canvas.model.region = CGRect(x: 100, y: 100, width: 300, height: 200)
+        for _ in 0..<50 where !(canvas.window?.firstResponder is NSTextView) { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(canvas.model.isAsking && canvas.window?.firstResponder is NSTextView)
+        // Only this time.
+        #expect(!settings.showsAsk)
+        capture.close()
+    }
+
+    @Test func theMenuOffersTheLatestConversations() async throws {
+        let store = HistoryStore(folder: URL.temporaryDirectory.appending(path: "VistazoTests-\(UUID().uuidString)"))
+        defer { try? FileManager.default.removeItem(at: store.folder) }
+        var chosen: [StatusMenu.Command] = []
+        let status = StatusMenu(history: store, settings: Self.settings()) { chosen.append($0) }
+        #expect(!status.menu.items.contains { if case .open? = $0.representedObject as? StatusMenu.Command { true } else { false } })
+        let png = ImageFile.png(Self.wallpaper(400, 300))
+        for i in 1...12 {
+            let date = Date.now.addingTimeInterval(Double(i) * 60 - 3600)
+            try store.save(Conversation(created: date, updated: date, messages: [ChatMessage(role: .user, text: "Question \(i)\n" + String(repeating: "x", count: 60))]), capture: png)
+        }
+        status.menuNeedsUpdate(status.menu)
+        let items = status.menu.items
+        guard case .capture? = items[0].representedObject as? StatusMenu.Command, case .captureAndAsk? = items[1].representedObject as? StatusMenu.Command else {
+            Issue.record("The first two are not the captures"); return
+        }
+        let recent = items.filter { if case .open? = $0.representedObject as? StatusMenu.Command { true } else { false } }
+        #expect(recent.count == StatusMenu.recentCount && recent[0].title.hasPrefix("Question 12 x") && recent[0].title.count == 45)
+        for _ in 0..<100 where recent.contains(where: { $0.image?.size.width != 34 }) { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(recent.allSatisfy { $0.image?.size.width == 34 })
+        status.menu.performActionForItem(at: status.menu.index(of: recent[1]))
+        guard case .open(let c)? = chosen.first else { Issue.record("Nothing was chosen"); return }
+        #expect(c.title.hasPrefix("Question 11"))
+    }
+
     @Test func readsText() async throws {
         let text = try await TextRecognition.read(Self.wallpaper(1600, 900))
         #expect(text.contains("Invoice 2026-118") && text.contains("Total"))
@@ -396,12 +436,16 @@ import Testing
 
     private func shoot(_ window: NSWindow, _ folder: URL, _ name: String) async throws {
         try await Task.sleep(for: .milliseconds(900))
+        try Self.picture(of: window.windowNumber, folder.appending(path: name + ".png"))
+    }
+
+    private static func picture(of window: Int, _ file: URL) throws {
         // A process may read its own windows without the screen recording permission. The call is
         // no longer in the SDK, so look it up by name.
         typealias Shot = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         let symbol = try #require(dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage"))
-        let image = unsafeBitCast(symbol, to: Shot.self)(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0)
+        let image = unsafeBitCast(symbol, to: Shot.self)(.null, 1 << 3, UInt32(window), 1 << 0)
         let png = try #require(image.flatMap { ImageFile.png($0.takeRetainedValue(), scale: 2) })
-        try png.write(to: folder.appending(path: name + ".png"))
+        try png.write(to: file)
     }
 }

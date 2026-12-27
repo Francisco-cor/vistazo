@@ -35,8 +35,6 @@ final class AppSettings: ObservableObject {
 
     @Published var shortcut: Shortcut { didSet { store(shortcut, "shortcut") } }
     @Published var acceptAction: AcceptAction { didSet { store(acceptAction, "acceptAction") } }
-    /// A click on the menu bar icon takes a capture; otherwise it shows the menu.
-    @Published var iconCaptures: Bool { didSet { store(iconCaptures, "iconCaptures") } }
     @Published var saveFolder: URL { didSet { store(saveFolder, "saveFolder") } }
     @Published var keepHistory: Bool { didSet { store(keepHistory, "keepHistory") } }
     /// 0 keeps everything.
@@ -55,7 +53,6 @@ final class AppSettings: ObservableObject {
         }
         shortcut = load("shortcut", .standard)
         acceptAction = load("acceptAction", .copy)
-        iconCaptures = load("iconCaptures", true)
         saveFolder = load("saveFolder", URL.picturesDirectory.appending(path: "Vistazo"))
         keepHistory = load("keepHistory", true)
         historyDays = load("historyDays", 0)
