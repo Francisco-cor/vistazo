@@ -90,7 +90,8 @@ import Testing
     @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_LOCAL_HELPER"] != nil), arguments: LocalModel.catalog.filter { m in ProcessInfo.processInfo.environment["VISTAZO_LIVE_MODEL"].map { $0 == m.id } ?? true })
     func realModels(item: LocalModel) async throws {
         let env = ProcessInfo.processInfo.environment
-        let r = LocalRunner(helper: URL(filePath: env["VISTAZO_LOCAL_HELPER"]!), folder: URL(filePath: env["VISTAZO_LOCAL_MODELS"]!))
+        var r = LocalRunner(helper: URL(filePath: env["VISTAZO_LOCAL_HELPER"]!), folder: URL(filePath: env["VISTAZO_LOCAL_MODELS"]!))
+        if let root = env["VISTAZO_LLAMA_ROOT"] { r.llama.root = URL(filePath: root) }
         let image = try #require(await ImageFile.attachment(CanvasTests.wallpaper(1200, 800)))
         var messages = [ChatMessage(role: .user, text: "What is the invoice number? Reply with the number only.")]
         for expected in ["118", "252"] {
@@ -117,6 +118,13 @@ import Testing
     }
 }
 
+@Test func theFirstModelsFitInASmallMac() {
+    #expect(LocalModel.catalog.filter { !$0.isBig }.allSatisfy { $0.memory == 8 })
+    #expect(LocalModel.catalog.allSatisfy { $0.bytes < 7_000_000_000 })
+    #expect(Set(LocalModel.catalog.map(\.id)).count == LocalModel.catalog.count)
+    #expect(LocalModel.catalog.filter { $0.engine == .llama }.allSatisfy { $0.sources.flatMap { $0.files ?? [] }.count == 2 })
+}
+
 extension NetworkTests {
 @MainActor @Suite(.serialized) struct LocalDownloadTests {
     private let folder = URL.temporaryDirectory.appending(path: "VistazoModels-\(UUID().uuidString)")
@@ -130,7 +138,9 @@ extension NetworkTests {
             }
             return (200, r.url!.lastPathComponent == "config.json" ? "{}" : "weights")
         }
-        let local = LocalModels(settings: settings, offered: [item], folder: folder, session: FakeServer.client.session)
+        let local = LocalModels(settings: settings, offered: [item], folder: folder, session: FakeServer.client.session,
+                                // Not the real one, which it would delete.
+                                llama: LlamaEngine(root: folder.appending(path: "engines")))
         local.notifies = false
         #expect(settings.models(.local).isEmpty)
         local.download(item)

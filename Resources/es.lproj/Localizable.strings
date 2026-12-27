@@ -112,6 +112,9 @@
 "It is free because it trains with what you send" = "Es gratis porque entrena con lo que envías";
 
 /* Models on this Mac */
+"Get more" = "Obtener más";
+"Bigger models, most of them for Macs with 16 GB of memory" = "Modelos más grandes, casi todos para Macs con 16 GB de memoria";
+"Slow on this Mac, made for 16 GB" = "Lento en este Mac, pensado para 16 GB";
 "On this Mac" = "En este Mac";
 "Download a local model" = "Descargar un modelo local";
 "Downloading a model" = "Descargando un modelo";

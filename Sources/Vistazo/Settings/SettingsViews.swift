@@ -245,35 +245,60 @@ private struct ProviderSection: View {
 struct LocalSection: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var local: LocalModels
+    @State var showsMore = false
 
     var body: some View {
+        // A big one moves up as soon as it is wanted.
+        let more = local.offered.filter { $0.isBig && !local.installed.contains($0.id) && local.progress[$0.id] == nil }
         Section {
-            ForEach(local.offered) { item in
-                LabeledContent {
-                    if let done = local.progress[item.id] {
-                        ProgressView(value: done).frame(width: 90)
-                        Button("Cancel") { local.cancel(item) }
-                    } else if local.installed.contains(item.id) {
-                        Toggle("Show in the menu", isOn: Binding(
-                            get: { settings[.local].enabled.contains(item.model.id) },
-                            set: { on in
-                                if on { settings[.local].enabled.insert(item.model.id) } else { settings[.local].enabled.remove(item.model.id) }
-                            }
-                        )).labelsHidden().toggleStyle(.switch).controlSize(.mini)
-                        Button("Delete", systemImage: "trash", role: .destructive) { local.delete(item) }.labelStyle(.iconOnly)
-                    } else {
-                        Button("Download") { local.download(item) }
+            ForEach(local.offered.filter { !more.contains($0) }, content: row)
+            if !more.isEmpty {
+                Button { withAnimation { showsMore.toggle() } } label: {
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text("Get more")
+                            Text("Bigger models, most of them for Macs with 16 GB of memory").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(.secondary).rotationEffect(.degrees(showsMore ? 90 : 0))
                     }
-                } label: {
-                    Link(item.name, destination: item.page)
-                    Text(verbatim: "\(item.size) · \(item.engine == .mlx ? "MLX" : "GGUF")")
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+                if showsMore { ForEach(more, content: row) }
             }
             if let error = local.error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
         } header: { Text("On this Mac") } footer: {
             VStack(alignment: .leading) {
                 SettingFooter("The capture and the question do not leave this Mac. The model is loaded when you ask and leaves the memory when it finishes.")
                 SettingFooter("They come from Hugging Face, and new versions of Vistazo add more. Small models make more mistakes than the ones from the providers.")
+            }
+        }
+    }
+
+    private func row(_ item: LocalModel) -> some View {
+        LabeledContent {
+            if let done = local.progress[item.id] {
+                ProgressView(value: done).frame(width: 90)
+                Button("Cancel") { local.cancel(item) }
+            } else if local.installed.contains(item.id) {
+                Toggle("Show in the menu", isOn: Binding(
+                    get: { settings[.local].enabled.contains(item.model.id) },
+                    set: { on in
+                        if on { settings[.local].enabled.insert(item.model.id) } else { settings[.local].enabled.remove(item.model.id) }
+                    }
+                )).labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                Button("Delete", systemImage: "trash", role: .destructive) { local.delete(item) }.labelStyle(.iconOnly)
+            } else {
+                Button("Download") { local.download(item) }
+            }
+        } label: {
+            Link(item.name, destination: item.page)
+            let about = "\(item.size) · \(item.engine == .mlx ? "MLX" : "GGUF")"
+            if item.isTooBig {
+                Text(verbatim: about) + Text(verbatim: " · ") + Text("Slow on this Mac, made for 16 GB").foregroundStyle(.orange)
+            } else {
+                Text(verbatim: about)
             }
         }
     }

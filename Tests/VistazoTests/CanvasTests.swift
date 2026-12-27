@@ -397,6 +397,7 @@ import Testing
         try await shoot(ModelsSettings(settings: settings, provider: .opencodeGo).frame(width: 580, height: 500), folder, "9-opencode")
         let local = LocalModels(settings: settings, offered: LocalModel.catalog, folder: URL.temporaryDirectory.appending(path: "none"))
         try await shoot(Form { LocalSection(settings: settings, local: local) }.formStyle(.grouped).frame(width: 580, height: 300), folder, "9-local")
+        try await shoot(Form { LocalSection(settings: settings, local: local, showsMore: true) }.formStyle(.grouped).frame(width: 580, height: 720), folder, "9-local-more")
         try await shoot(HistorySettings(settings: settings, history: store) {}.frame(width: 580, height: 500), folder, "8-history-settings")
     }
 

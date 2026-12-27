@@ -96,6 +96,19 @@ memory. All of them read text well. Ministral gave the best explanation of a com
 Bonsai 4B; Bonsai 2B got a simple count wrong. LFM3-VL has
 [its own license](https://huggingface.co/LiquidAI/LFM3-VL-2B); the others use Apache 2.0.
 
+Under **Get more** there are bigger ones, all of them with Apache 2.0:
+
+| Model | Download | For Macs with | How it was tested |
+| --- | --- | --- | --- |
+| Ternary Bonsai 2 9B (GGUF) | 3.2 GB | 8 GB | On the M1: 17 to 19 s to the first word, 15 tokens/s, 4 GB |
+| Qwen3.5 4B | 3.1 GB | 16 GB | On the M1: 36 to 47 s to the first word, 3.8 GB |
+| Gemma 4 E4B (GGUF) | 5.2 GB | 16 GB | Without the GPU |
+| Ministral 3 8B (GGUF) | 5.7 GB | 16 GB | Without the GPU, one small picture |
+| Qwen3.5 9B (GGUF) | 6.6 GB | 16 GB | Without the GPU, one small picture |
+
+All of them read the text of the picture. The last three do not fit in the memory of that M1, so their
+speed on a Mac with 16 GB has not been measured.
+
 llama.cpp is not part of the app: Vistazo downloads it from its official releases (17 MB) with the first
 GGUF model, checks its SHA-256, and deletes it with the last one.
 
