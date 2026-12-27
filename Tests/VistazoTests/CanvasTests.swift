@@ -323,6 +323,7 @@ import Testing
     }
 
     @Test func readsText() async throws {
+        TextRecognition.prepare()
         let text = try await TextRecognition.read(Self.wallpaper(1600, 900))
         #expect(text.contains("Invoice 2026-118") && text.contains("Total"))
     }

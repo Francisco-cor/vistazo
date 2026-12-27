@@ -49,8 +49,15 @@ enum Output {
 
     static func extractText(_ image: CGImage, screen: NSScreen) {
         Task {
+            // Normally it takes a moment, but the first time macOS may still be preparing.
+            let notice = Task {
+                try await Task.sleep(for: .milliseconds(400))
+                Toast.show("Reading the text…", symbol: "text.viewfinder", detail: String(localized: "The first time, macOS can take a minute to get ready."),
+                           on: screen, seconds: 180)
+            }
             do {
                 let text = try await TextRecognition.read(image)
+                notice.cancel()
                 guard !text.isEmpty else {
                     Toast.show("No text found", symbol: "text.viewfinder", on: screen)
                     return
@@ -58,7 +65,11 @@ enum Output {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
                 Toast.show("Text copied", symbol: "text.viewfinder", detail: text, on: screen)
-            } catch { NSAlert(error: error).runModal() }
+            } catch {
+                notice.cancel()
+                Toast.hide()
+                NSAlert(error: error).runModal()
+            }
         }
     }
 
@@ -132,7 +143,7 @@ enum Toast {
         return panel
     }
 
-    private static func hide() {
+    static func hide() {
         current?.orderOut(nil)
         current = nil
     }

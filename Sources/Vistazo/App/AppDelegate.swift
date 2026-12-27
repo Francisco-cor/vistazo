@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSApp.mainMenu = Self.mainMenu()
         // Notices models deleted by hand.
         LocalModels.shared.reload()
+        TextRecognition.prepare()
 
         // `--demo picture.png` opens the editor over a picture; it needs no permission.
         if let i = CommandLine.arguments.firstIndex(of: "--demo"), CommandLine.arguments.count > i + 1 {

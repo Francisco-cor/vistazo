@@ -55,7 +55,32 @@ enum ScreenCapture {
 }
 
 enum TextRecognition {
+    @MainActor private static var preparation: Task<Void, Never>?
+
+    /// The first time that an app reads text, macOS prepares its models for it, which took 50 seconds
+    /// on an M1. Later it takes a tenth of a second, also after updating the app, but its cache is
+    /// kept per version of macOS. So Vistazo reads something when it opens, before anybody waits.
+    @MainActor static func prepare() {
+        guard preparation == nil else { return }
+        preparation = Task.detached(priority: .utility) {
+            // Without text in the picture, only half of the models would be prepared.
+            let sample = NSImage(size: CGSize(width: 400, height: 80), flipped: false) { box in
+                NSColor.white.setFill()
+                box.fill()
+                ("Vistazo 123" as NSString).draw(at: CGPoint(x: 20, y: 20), withAttributes: [.font: NSFont.systemFont(ofSize: 30), .foregroundColor: NSColor.black])
+                return true
+            }
+            guard let image = sample.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+            _ = try? await recognize(image)
+        }
+    }
+
     static func read(_ image: CGImage) async throws -> String {
+        await preparation?.value
+        return try await recognize(image)
+    }
+
+    private static func recognize(_ image: CGImage) async throws -> String {
         try await Task.detached(priority: .userInitiated) {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
