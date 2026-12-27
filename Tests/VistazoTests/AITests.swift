@@ -1,0 +1,244 @@
+import Foundation
+import Testing
+@testable import Vistazo
+
+private let image = ImageAttachment(mimeType: "image/png", data: Data("PIXELS".utf8))
+private let base64 = Data("PIXELS".utf8).base64EncodedString()
+private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
+
+@Suite struct RequestTests {
+    private let talk = [ChatMessage(role: .user, text: "What is this?"), ChatMessage(role: .assistant, text: "A door."), ChatMessage(role: .user, text: "Which color?")]
+
+    private func body(_ p: Provider) throws -> (URLRequest, [String: Any]) {
+        let r = try WireFormat.chat(model(p), key: "KEY", messages: talk, image: image)
+        return (r, try #require(JSONSerialization.jsonObject(with: r.httpBody!) as? [String: Any]))
+    }
+
+    @Test func openAI() throws {
+        let (r, b) = try body(.openai)
+        #expect(r.url?.absoluteString == "https://api.openai.com/v1/responses")
+        #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer KEY")
+        #expect(b["store"] as? Bool == false)
+        let input = try #require(b["input"] as? [[String: Any]])
+        let content = try #require(input.map { $0["content"] } as? [[[String: Any]]])
+        #expect(content.map { $0.map { $0["type"] as! String } } == [["input_image", "input_text"], ["output_text"], ["input_text"]])
+        #expect(content[0][0]["image_url"] as? String == "data:image/png;base64,\(base64)")
+    }
+
+    @Test func anthropic() throws {
+        let (r, b) = try body(.anthropic)
+        #expect(r.url?.absoluteString == "https://api.anthropic.com/v1/messages")
+        #expect(r.value(forHTTPHeaderField: "x-api-key") == "KEY")
+        #expect(r.value(forHTTPHeaderField: "anthropic-version") != nil)
+        let messages = try #require(b["messages"] as? [[String: Any]])
+        #expect(messages.map { $0["role"] as! String } == ["user", "assistant", "user"])
+        let first = try #require(messages[0]["content"] as? [[String: Any]])
+        #expect((first[0]["source"] as? [String: String]) == ["type": "base64", "media_type": "image/png", "data": base64])
+        #expect((messages[2]["content"] as? [[String: Any]])?.count == 1)
+    }
+
+    @Test func google() throws {
+        let (r, b) = try body(.google)
+        #expect(r.url?.absoluteString == "https://generativelanguage.googleapis.com/v1beta/models/\(model(.google).model):streamGenerateContent?alt=sse")
+        #expect(r.value(forHTTPHeaderField: "x-goog-api-key") == "KEY")
+        let contents = try #require(b["contents"] as? [[String: Any]])
+        #expect(contents.map { $0["role"] as! String } == ["user", "model", "user"])
+        let parts = try #require(contents[0]["parts"] as? [[String: Any]])
+        #expect((parts[0]["inlineData"] as? [String: String]) == ["mimeType": "image/png", "data": base64])
+    }
+}
+
+@Suite struct EventTests {
+    private func read(_ p: Provider, _ json: String) throws -> [WireFormat.Event] { try WireFormat.events(p, line: "data: " + json) }
+
+    @Test func text() throws {
+        #expect(try read(.openai, #"{"type":"response.output_text.delta","delta":"Hi"}"#) == [.text("Hi")])
+        #expect(try read(.anthropic, #"{"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Hi"}}"#) == [.text("Hi")])
+        #expect(try read(.google, #"{"candidates":[{"content":{"parts":[{"text":"plan","thought":true},{"text":"Hi"}]},"finishReason":"STOP"}]}"#) == [.text("Hi"), .end(nil)])
+    }
+
+    @Test func reasoningIsNotShown() throws {
+        #expect(try read(.anthropic, #"{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"hmm"}}"#).isEmpty)
+        #expect(try read(.openai, #"{"type":"response.reasoning_summary_text.delta","delta":"hmm"}"#).isEmpty)
+    }
+
+    @Test func endings() throws {
+        #expect(try read(.openai, #"{"type":"response.completed","response":{}}"#) == [.end(nil)])
+        #expect(try read(.openai, #"{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}"#) == [.end(.truncated)])
+        #expect(try read(.anthropic, #"{"type":"message_delta","delta":{"stop_reason":"refusal"}}"#) == [.end(.refused)])
+        #expect(try read(.anthropic, #"{"type":"message_delta","delta":{"stop_reason":"max_tokens"}}"#) == [.end(.truncated)])
+        #expect(try read(.google, #"{"promptFeedback":{"blockReason":"SAFETY"}}"#) == [.end(.refused)])
+    }
+
+    @Test func errorsAndNoise() throws {
+        #expect(throws: AIError.provider("Overloaded")) { try read(.anthropic, #"{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}"#) }
+        #expect(throws: AIError.provider("Bad")) { try read(.openai, #"{"type":"response.failed","response":{"error":{"message":"Bad"}}}"#) }
+        #expect(throws: AIError.badResponse) { try read(.google, "{oops") }
+        #expect(try WireFormat.events(.openai, line: "event: ping").isEmpty)
+        #expect(try read(.openai, "[DONE]").isEmpty)
+    }
+}
+
+@Suite struct ModelListTests {
+    @Test func openAI() throws {
+        let json = #"{"data":[{"id":"gpt-6-luna","created":1},{"id":"gpt-6.3-astra","created":9},{"id":"gpt-6.3-astra-2026-12-01","created":8},{"id":"gpt-realtime","created":7},{"id":"gpt-4o-audio-preview","created":6},{"id":"text-embedding-3-small","created":5},{"id":"gpt-3.5-turbo","created":0}]}"#
+        let models = try WireFormat.parseModels(.openai, data: Data(json.utf8))
+        #expect(models.map(\.name) == ["GPT-6.3 Astra", "GPT-6 Luna"])
+    }
+    @Test func anthropic() throws {
+        let json = #"{"data":[{"id":"claude-opus-5-6","display_name":"Claude Opus 5.6","capabilities":{"image_input":{"supported":true}}},{"id":"x","display_name":"X","capabilities":{"image_input":{"supported":false}}}]}"#
+        #expect(try WireFormat.parseModels(.anthropic, data: Data(json.utf8)).map(\.name) == ["Claude Opus 5.6"])
+    }
+    @Test func google() throws {
+        let json = #"{"models":[{"name":"models/gemini-3.8-flash","displayName":"Gemini 3.8 Flash","supportedGenerationMethods":["generateContent"]},{"name":"models/gemini-embedding-1","supportedGenerationMethods":["embedContent"]},{"name":"models/gemini-3.8-flash-tts","supportedGenerationMethods":["generateContent"]}]}"#
+        #expect(try WireFormat.parseModels(.google, data: Data(json.utf8)).map(\.model) == ["gemini-3.8-flash"])
+    }
+    @Test func garbage() { #expect(throws: AIError.badResponse) { try WireFormat.parseModels(.openai, data: Data("<html>".utf8)) } }
+}
+
+/// Answers every request from the closure, without a network.
+private final class FakeServer: URLProtocol {
+    nonisolated(unsafe) static var reply: (URLRequest) -> (Int, String) = { _ in (200, "") }
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let (status, body) = Self.reply(request)
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+
+    static var client: AIClient {
+        let c = URLSessionConfiguration.ephemeral
+        c.protocolClasses = [FakeServer.self]
+        return AIClient(session: URLSession(configuration: c))
+    }
+}
+
+@MainActor @Suite(.serialized) struct ChatSessionTests {
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "VistazoTests-\(UUID().uuidString)")
+    private let settings: AppSettings
+    private let history: HistoryStore
+
+    init() {
+        settings = AppSettings(defaults: UserDefaults(suiteName: "VistazoTests-\(UUID().uuidString)")!)
+        settings[.anthropic].hasKey = true
+        history = HistoryStore(folder: folder)
+    }
+
+    private func session() -> ChatSession {
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!
+        return ChatSession(captureData: png, settings: settings, history: history, client: FakeServer.client, key: { _ in "KEY" })
+    }
+    private func settle(_ s: ChatSession) async throws {
+        for _ in 0..<200 where s.isAnswering { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(!s.isAnswering)
+    }
+    private static let answer = """
+        data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"It is "}}
+
+        data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"a door."}}
+
+        data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}
+
+
+        """
+
+    @Test func answersAndRemembers() async throws {
+        FakeServer.reply = { _ in (200, Self.answer) }
+        let s = session()
+        s.send("What is it?")
+        try await settle(s)
+        #expect(s.error == nil)
+        #expect(s.conversation.messages.map(\.text) == ["What is it?", "It is a door."])
+        let reloaded = HistoryStore(folder: folder)
+        #expect(reloaded.conversations.map(\.title) == ["What is it?"])
+        #expect(reloaded.capture(s.conversation.id) == s.captureData)
+    }
+
+    @Test func failureCanBeRetried() async throws {
+        FakeServer.reply = { _ in (401, #"{"type":"error","error":{"message":"invalid x-api-key"}}"#) }
+        let s = session()
+        s.send("Hi")
+        try await settle(s)
+        #expect(s.error?.contains("invalid x-api-key") == true)
+        #expect(s.canRetry)
+        FakeServer.reply = { _ in (200, Self.answer) }
+        s.answer()
+        try await settle(s)
+        #expect(s.error == nil && s.conversation.messages.count == 2)
+    }
+
+    @Test func aCutConnectionIsNotACompleteAnswer() async throws {
+        FakeServer.reply = { _ in (200, Self.answer.components(separatedBy: "\n\n")[0] + "\n\n") }
+        let s = session()
+        s.send("Hi")
+        try await settle(s)
+        #expect(s.conversation.messages.last?.notice == .stopped)
+        #expect(s.error != nil)
+    }
+
+    @Test func historyCanBeOff() async throws {
+        FakeServer.reply = { _ in (200, Self.answer) }
+        settings.keepHistory = false
+        let s = session()
+        s.send("Secret")
+        try await settle(s)
+        #expect(history.conversations.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    @Test func deletedConversationsStayDeleted() async throws {
+        FakeServer.reply = { _ in (200, Self.answer) }
+        let s = session()
+        s.send("Hi")
+        history.delete([s.conversation.id])
+        try await settle(s)
+        #expect(HistoryStore(folder: folder).conversations.isEmpty)
+    }
+
+    @Test func pruneAndSearch() throws {
+        var old = Conversation(messages: [ChatMessage(role: .user, text: "Función antigua")])
+        old.updated = .now.addingTimeInterval(-40 * 86400)
+        let new = Conversation(messages: [ChatMessage(role: .user, text: "New one")])
+        try history.save(old); try history.save(new)
+        #expect(history.conversations.map(\.id) == [new.id, old.id])
+        #expect(old.matches("funcion") && !old.matches("funcion nueva"))
+        history.prune(days: 0)
+        #expect(history.conversations.count == 2)
+        history.prune(days: 30)
+        #expect(HistoryStore(folder: folder).conversations.map(\.id) == [new.id])
+    }
+
+    @Test func refreshKeepsValidChoices() {
+        settings[.anthropic].enabled = ["anthropic/claude-opus-5-6", "anthropic/gone"]
+        settings.update(.anthropic, available: Provider.anthropic.suggestedModels)
+        #expect(settings.models(.anthropic).map(\.model) == ["claude-opus-5-6"])
+        settings.update(.anthropic, available: [AIModel(provider: .anthropic, model: "next", name: "Next")])
+        #expect(settings.currentModel?.model == "next")
+    }
+}
+
+@Test func markdownBlocks() {
+    #expect(MarkdownView.parse("## Title\nHello\n- one\n```swift\nlet a = 1\n```\nBye") == [
+        .heading("Title"), .text("Hello\n• one"), .code("let a = 1"), .text("Bye"),
+    ])
+}
+
+/// Every text in the code has a Spanish translation.
+@Test func spanishIsComplete() throws {
+    let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let spanish = try #require(NSDictionary(contentsOf: root.appending(path: "Resources/es.lproj/Localizable.strings")) as? [String: String])
+    let pattern = try Regex(#"(?:String\(localized: |Text\(|Button\(|Toggle\(|Picker\(|LabeledContent\(|Section\(|Label\(|Link\(|TextField\(|SecureField\(|Toast\.show\(|\.help\(|button\(|note\(|ok\(|accessibilityLabel\(|ContentUnavailableView\(|confirmationDialog\(|prompt: |label\()"((?:[^"\\]|\\.)+)""#)
+    var missing: Set<String> = []
+    for case let file as URL in FileManager.default.enumerator(at: root.appending(path: "Sources"), includingPropertiesForKeys: nil)! where file.pathExtension == "swift" {
+        for match in try String(contentsOf: file, encoding: .utf8).matches(of: pattern) {
+            let text = String(match.output[1].substring ?? "")
+            guard text.contains(where: \.isLetter), !text.hasPrefix("·"), !text.hasPrefix("\\(") || text.contains("days") else { continue }
+            let key = text.replacing(#/\\\([^()]*(?:\([^()]*\)[^()]*)*\)/#, with: "%@")
+            if spanish[key] == nil, spanish[key.replacingOccurrences(of: "%@", with: "%lld")] == nil { missing.insert(key) }
+        }
+    }
+    #expect(missing.isEmpty, "\(missing.sorted())")
+}

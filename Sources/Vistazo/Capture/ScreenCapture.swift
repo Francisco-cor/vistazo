@@ -1,0 +1,77 @@
+import AppKit
+import ScreenCaptureKit
+import Vision
+
+/// A still of one display, taken before the editor covers it.
+struct DisplayCapture {
+    var screen: NSScreen
+    var image: CGImage
+    /// Pixels per point.
+    var scale: CGFloat
+    /// Window frames, front to back, in the display's own top-left coordinates.
+    var windows: [CGRect]
+}
+
+@MainActor
+enum ScreenCapture {
+    static var isAllowed: Bool { CGPreflightScreenCaptureAccess() }
+
+    static func openPrivacySettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+    }
+
+    static func allDisplays() async throws -> [DisplayCapture] {
+        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+        let windows = windowFrames()
+        var out: [DisplayCapture] = []
+        for screen in NSScreen.screens {
+            guard let id = screen.displayID, let display = content.displays.first(where: { $0.displayID == id }) else { continue }
+            let filter = SCContentFilter(display: display, excludingWindows: [])
+            let config = SCStreamConfiguration()
+            let scale = CGFloat(filter.pointPixelScale)
+            config.width = Int(filter.contentRect.width * scale)
+            config.height = Int(filter.contentRect.height * scale)
+            config.showsCursor = false
+            config.captureResolution = .best
+            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            let bounds = CGDisplayBounds(id)
+            out.append(DisplayCapture(
+                screen: screen, image: image, scale: CGFloat(image.width) / screen.frame.width,
+                windows: windows.map { $0.offsetBy(dx: -bounds.minX, dy: -bounds.minY) }
+            ))
+        }
+        return out
+    }
+
+    private static func windowFrames() -> [CGRect] {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[CFString: Any]] ?? []
+        return list.compactMap { w in
+            guard w[kCGWindowLayer] as? Int == 0, (w[kCGWindowAlpha] as? Double ?? 1) > 0,
+                  let bounds = w[kCGWindowBounds] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: bounds), r.width > 40, r.height > 40 else { return nil }
+            return r
+        }
+    }
+}
+
+enum TextRecognition {
+    static func read(_ image: CGImage) async throws -> String {
+        try await Task.detached(priority: .userInitiated) {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
+            request.automaticallyDetectsLanguage = true
+            try VNImageRequestHandler(cgImage: image).perform([request])
+            return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+        }.value
+    }
+}
+
+extension NSScreen {
+    var displayID: CGDirectDisplayID? {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
+    }
+    static var underPointer: NSScreen? {
+        screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? main
+    }
+}

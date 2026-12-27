@@ -1,0 +1,276 @@
+import Carbon
+import Combine
+import ServiceManagement
+import SwiftUI
+
+struct GeneralSettings: View {
+    @ObservedObject var settings: AppSettings
+    /// Pauses the global shortcut while a new one is recorded.
+    var setRecording: (Bool) -> Void
+
+    @State private var canCapture = ScreenCapture.isAllowed
+    @State private var conflict = false
+    @State private var loginItem = SMAppService.mainApp.status == .enabled
+    @State private var loginError: String?
+    private let tick = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        Form {
+            Section("Setup") {
+                LabeledContent("Screen recording") {
+                    if canCapture { ok("Allowed") } else {
+                        Button("Allow…") {
+                            CGRequestScreenCaptureAccess()
+                            ScreenCapture.openPrivacySettings()
+                        }
+                    }
+                }
+                if !canCapture { note("macOS needs your permission before any app can capture the screen. Reopen Vistazo after allowing it.") }
+
+                LabeledContent("Shortcut") {
+                    HStack {
+                        ShortcutRecorder(shortcut: $settings.shortcut, setRecording: setRecording)
+                        if settings.shortcut != .standard { Button("Use ⌃⇧⌘4") { settings.shortcut = .standard } }
+                    }
+                }
+                if conflict {
+                    HStack(alignment: .top) {
+                        Label("macOS already uses this shortcut, so Vistazo will not receive it.", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange).font(.callout)
+                        Spacer()
+                        if settings.shortcut == .standard {
+                            Button("Give it to Vistazo") { SystemShortcuts.setCopyArea(enabled: false); check() }
+                                .help("Turns off “Copy picture of selected area to the clipboard” in the macOS keyboard settings.")
+                        } else {
+                            Button("Keyboard Settings…", action: SystemShortcuts.openKeyboardSettings)
+                        }
+                    }
+                }
+                Toggle("Open at login", isOn: $loginItem).onChange(of: loginItem) { _, on in setLogin(on) }
+                if let loginError { note(LocalizedStringKey(loginError)) }
+            }
+            Section("When you accept a capture") {
+                Picker("Accept (↩)", selection: $settings.acceptAction) {
+                    Text("Copy to the clipboard").tag(AcceptAction.copy)
+                    Text("Save to the folder").tag(AcceptAction.save)
+                    Text("Copy and save").tag(AcceptAction.both)
+                }
+                LabeledContent("Folder") {
+                    HStack {
+                        Text(settings.saveFolder.path(percentEncoded: false).replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                            .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        Button("Choose…", action: chooseFolder)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear(perform: check)
+        .onReceive(tick) { _ in check() }
+        .onChange(of: settings.shortcut) { check() }
+    }
+
+    private func check() {
+        canCapture = ScreenCapture.isAllowed
+        conflict = SystemShortcuts.owns(settings.shortcut)
+    }
+
+    private func setLogin(_ on: Bool) {
+        guard on != (SMAppService.mainApp.status == .enabled) else { return }
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            loginError = nil
+        } catch {
+            loginError = error.localizedDescription
+            loginItem = !on
+        }
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url { settings.saveFolder = url }
+    }
+
+    private func ok(_ text: LocalizedStringKey) -> some View { Label(text, systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+    private func note(_ text: LocalizedStringKey) -> some View { Text(text).font(.callout).foregroundStyle(.secondary) }
+}
+
+struct ProvidersSettings: View {
+    @ObservedObject var settings: AppSettings
+    @State private var provider = Provider.openai
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Provider", selection: $provider) {
+                    ForEach(Provider.allCases) { Text($0.name).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden()
+            } footer: {
+                Text("A capture is sent only when you press Send, straight from this Mac to the provider you chose. Your provider bills the use of the API.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            ProviderSection(settings: settings, provider: provider).id(provider)
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct ProviderSection: View {
+    @ObservedObject var settings: AppSettings
+    let provider: Provider
+    @State private var key = ""
+    @State private var isBusy = false
+    @State private var error: String?
+    @State private var filter = ""
+
+    var body: some View {
+        let state = settings[provider]
+        Section("API key") {
+            if state.hasKey {
+                LabeledContent {
+                    Button("Remove", role: .destructive, action: remove)
+                } label: { Label("Saved in the keychain", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+            }
+            HStack {
+                SecureField("API key", text: $key, prompt: Text(state.hasKey ? "Paste a new key to replace it" : "Paste your key"))
+                    .labelsHidden().onSubmit(save)
+                Button("Save", action: save).disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isBusy)
+            }
+            Link("Get a key", destination: provider.keyPage)
+            if let error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
+        }
+        Section {
+            if state.available.count > 8 { TextField("Filter", text: $filter, prompt: Text("Filter models")).labelsHidden() }
+            ForEach(state.available.filter { filter.isEmpty || $0.name.localizedStandardContains(filter) || $0.model.localizedStandardContains(filter) }) { model in
+                Toggle(isOn: Binding(
+                    get: { settings[provider].enabled.contains(model.id) },
+                    set: { on in
+                        if on { settings[provider].enabled.insert(model.id) } else { settings[provider].enabled.remove(model.id) }
+                    }
+                )) {
+                    Text(model.name)
+                    if model.name != model.model { Text(model.model).font(.caption).foregroundStyle(.secondary) }
+                }
+            }
+        } header: {
+            HStack {
+                Text("Models in the Ask AI menu")
+                Spacer()
+                if isBusy { ProgressView().controlSize(.small) }
+                Button("Refresh list") { Task { await refresh() } }.disabled(!state.hasKey || isBusy).controlSize(.small)
+            }
+        }
+    }
+
+    private func save() {
+        let value = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !isBusy else { return }
+        isBusy = true
+        error = nil
+        Task {
+            defer { isBusy = false }
+            do {
+                // The list request also proves that the key works, before it replaces a good one.
+                let models = try await AIClient().models(provider, key: value)
+                try Keychain.write(value, for: provider)
+                settings[provider].hasKey = true
+                settings.update(provider, available: models)
+                key = ""
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func refresh() async {
+        isBusy = true
+        defer { isBusy = false }
+        error = nil
+        do {
+            guard let saved = Keychain.read(provider) else { throw AIError.missingKey(provider) }
+            settings.update(provider, available: try await AIClient().models(provider, key: saved))
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func remove() {
+        do {
+            try Keychain.delete(provider)
+            settings[provider].hasKey = false
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+struct HistorySettings: View {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var history: HistoryStore
+    var openHistory: () -> Void
+    @State private var confirming = false
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Keep my questions and captures", isOn: $settings.keepHistory)
+                Picker("Delete after", selection: $settings.historyDays) {
+                    Text("Never").tag(0)
+                    ForEach([7, 30, 90, 365], id: \.self) { Text("\($0) days").tag($0) }
+                }
+                .disabled(!settings.keepHistory)
+            } footer: {
+                Text("The history is stored only on this Mac, without encryption of its own. Old conversations are removed when Vistazo opens and once a day.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Section {
+                LabeledContent("Saved conversations", value: history.conversations.count.formatted())
+                HStack {
+                    Button("Open History…", action: openHistory)
+                    Button("Show in Finder") { NSWorkspace.shared.open(history.folder) }
+                        .disabled(!FileManager.default.fileExists(atPath: history.folder.path))
+                    Spacer()
+                    Button("Delete All…", role: .destructive) { confirming = true }.disabled(history.conversations.isEmpty)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .confirmationDialog("Delete the whole history?", isPresented: $confirming) {
+            Button("Delete All", role: .destructive) { history.delete(Set(history.conversations.map(\.id))) }
+        } message: { Text("The captures and answers are erased from this Mac. This cannot be undone.") }
+    }
+}
+
+/// Click it and press the new combination.
+struct ShortcutRecorder: View {
+    @Binding var shortcut: Shortcut
+    var setRecording: (Bool) -> Void
+    @State private var monitor: Any?
+
+    var body: some View {
+        Button { monitor == nil ? start() : stop() } label: {
+            Text(monitor == nil ? shortcut.label : String(localized: "Press the keys…")).frame(minWidth: 110)
+        }
+        .onDisappear(perform: stop)
+    }
+
+    private func start() {
+        setRecording(true)
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == 53 { stop(); return nil }
+            let map: [(NSEvent.ModifierFlags, Int)] = [(.command, cmdKey), (.control, controlKey), (.option, optionKey), (.shift, shiftKey)]
+            let modifiers = map.filter { event.modifierFlags.contains($0.0) }.reduce(0) { $0 | $1.1 }
+            // Shift alone would steal normal typing.
+            guard modifiers & (cmdKey | controlKey | optionKey) != 0,
+                  let key = event.characters(byApplyingModifiers: []), !key.isEmpty else { NSSound.beep(); return nil }
+            shortcut = Shortcut(keyCode: UInt32(event.keyCode), modifiers: UInt32(modifiers), key: key)
+            stop()
+            return nil
+        }
+    }
+
+    private func stop() {
+        guard let monitor else { return }
+        NSEvent.removeMonitor(monitor)
+        self.monitor = nil
+        setRecording(false)
+    }
+}

@@ -1,0 +1,159 @@
+import AppKit
+import CoreImage
+
+/// Draws annotations. The editor and the exported image share this code, so they always match.
+final class Renderer {
+    let base: CGImage
+    /// Pixels per point.
+    let scale: CGFloat
+
+    private let ci = CIContext()
+    private var effects: [EffectKey: CGImage] = [:]
+    private struct EffectKey: Hashable {
+        var tool: Tool
+        var x, y, w, h: Int
+        var strength: CGFloat
+    }
+
+    init(base: CGImage, scale: CGFloat) {
+        self.base = base
+        self.scale = scale
+    }
+
+    /// `ctx` must use points with the origin at the top left.
+    func draw(_ a: Annotation, in ctx: CGContext) {
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        ctx.setStrokeColor(a.style.color.cgColor)
+        ctx.setFillColor(a.style.color.cgColor)
+        ctx.setLineWidth(a.strokeWidth)
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+
+        switch a.tool {
+        case .region, .move:
+            break
+        case .pen, .highlighter:
+            if a.tool == .highlighter { ctx.setAlpha(0.4) }
+            ctx.addPath(Self.smooth(a.points))
+            ctx.strokePath()
+        case .line:
+            ctx.strokeLineSegments(between: [a.start, a.end])
+        case .arrow:
+            drawArrow(a, in: ctx)
+        case .rectangle:
+            ctx.setLineJoin(.miter)
+            a.style.filled ? ctx.fill(a.frame) : ctx.stroke(a.frame)
+        case .ellipse:
+            a.style.filled ? ctx.fillEllipse(in: a.frame) : ctx.strokeEllipse(in: a.frame)
+        case .pixelate, .blur:
+            drawEffect(a, in: ctx)
+        case .text:
+            withAppKit(ctx) { a.attributedText.draw(at: a.start) }
+        case .number:
+            ctx.fillEllipse(in: a.frame)
+            let label = NSAttributedString(string: "\(a.number)", attributes: [
+                .font: NSFont.systemFont(ofSize: a.style.badgeRadius * 1.1, weight: .bold),
+                .foregroundColor: a.style.color.contrasting,
+            ])
+            let size = label.size()
+            withAppKit(ctx) {
+                label.draw(at: CGPoint(x: a.start.x - size.width / 2, y: a.start.y - size.height / 2))
+            }
+        }
+    }
+
+    /// The capture cropped to `rect`, with annotations, at full resolution.
+    func export(_ rect: CGRect, annotations: [Annotation]) -> CGImage? {
+        let px = pixelRect(rect)
+        guard px.width >= 1, px.height >= 1, let crop = base.cropping(to: px) else { return nil }
+        let rgb = base.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let ctx = CGContext(data: nil, width: crop.width, height: crop.height, bitsPerComponent: 8,
+                                  bytesPerRow: 0, space: rgb,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
+        ctx.translateBy(x: 0, y: CGFloat(crop.height))
+        ctx.scaleBy(x: scale, y: -scale)
+        ctx.translateBy(x: -px.minX / scale, y: -px.minY / scale)
+        annotations.forEach { draw($0, in: ctx) }
+        return ctx.makeImage()
+    }
+
+    /// Whole pixels, inside the image.
+    func pixelRect(_ rect: CGRect) -> CGRect {
+        let r = rect.standardized
+        let x0 = (r.minX * scale).rounded(), y0 = (r.minY * scale).rounded()
+        let x1 = (r.maxX * scale).rounded(), y1 = (r.maxY * scale).rounded()
+        let clipped = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+            .intersection(CGRect(x: 0, y: 0, width: base.width, height: base.height))
+        return clipped.isNull ? .zero : clipped
+    }
+
+    // MARK: - Pieces
+
+    private func withAppKit(_ ctx: CGContext, _ body: () -> Void) {
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
+        body()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    private func drawArrow(_ a: Annotation, in ctx: CGContext) {
+        let length = hypot(a.end.x - a.start.x, a.end.y - a.start.y)
+        guard length > 0 else { return }
+        let angle = atan2(a.end.y - a.start.y, a.end.x - a.start.x)
+        let head = min(8 + a.style.width * 3, length)
+        let neck = CGPoint(x: a.end.x - cos(angle) * head * 0.8, y: a.end.y - sin(angle) * head * 0.8)
+        ctx.strokeLineSegments(between: [a.start, neck])
+        ctx.move(to: a.end)
+        for side in [-1.0, 1.0] {
+            let wing = angle + .pi + side * .pi / 7
+            ctx.addLine(to: CGPoint(x: a.end.x + cos(wing) * head, y: a.end.y + sin(wing) * head))
+        }
+        ctx.closePath()
+        ctx.fillPath()
+    }
+
+    private func drawEffect(_ a: Annotation, in ctx: CGContext) {
+        let px = pixelRect(a.frame)
+        guard px.width >= 1, px.height >= 1, let image = effect(a.tool, px, a.style.effectStrength * scale) else { return }
+        let r = CGRect(x: px.minX / scale, y: px.minY / scale, width: px.width / scale, height: px.height / scale)
+        ctx.translateBy(x: r.minX, y: r.maxY)
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.interpolationQuality = .none
+        ctx.draw(image, in: CGRect(origin: .zero, size: r.size))
+    }
+
+    private func effect(_ tool: Tool, _ px: CGRect, _ strength: CGFloat) -> CGImage? {
+        let key = EffectKey(tool: tool, x: Int(px.minX), y: Int(px.minY), w: Int(px.width), h: Int(px.height), strength: strength)
+        if let hit = effects[key] { return hit }
+        guard let crop = base.cropping(to: px) else { return nil }
+        let input = CIImage(cgImage: crop)
+        let output = tool == .blur
+            ? input.clampedToExtent().applyingGaussianBlur(sigma: strength)
+            : input.clampedToExtent().applyingFilter("CIPixellate", parameters: [
+                kCIInputScaleKey: strength, kCIInputCenterKey: CIVector(x: 0, y: 0),
+            ])
+        let image = ci.createCGImage(output, from: input.extent)
+        // Dragging makes a new size on every frame; do not keep them all.
+        if effects.count > 24 { effects.removeAll() }
+        effects[key] = image
+        return image
+    }
+
+    private static func smooth(_ points: [CGPoint]) -> CGPath {
+        let path = CGMutablePath()
+        guard let first = points.first else { return path }
+        path.move(to: first)
+        guard points.count > 2 else {
+            points.dropFirst().forEach { path.addLine(to: $0) }
+            return path
+        }
+        for i in 1..<(points.count - 1) {
+            let mid = CGPoint(x: (points[i].x + points[i + 1].x) / 2, y: (points[i].y + points[i + 1].y) / 2)
+            path.addQuadCurve(to: mid, control: points[i])
+        }
+        path.addLine(to: points[points.count - 1])
+        return path
+    }
+}

@@ -1,0 +1,98 @@
+# Vistazo
+
+Screenshots for macOS in the style of KDE's Spectacle: select an area, draw on it right there, and
+copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the capture.
+
+![The editor over a capture, with the question box open](docs/editor.png)
+
+[En español](#en-español)
+
+## What it does
+
+- **⌃⇧⌘4 freezes the screen.** Drag an area, click a window, or press ⌘A for the whole screen.
+- **Draw on top:** pen, highlighter, line, arrow, rectangle, ellipse, pixelate, blur, text and
+  numbered marks. Everything can be moved, restyled, deleted and undone.
+- **Accept, Save, Save As, Copy, Extract Text** (on-device OCR), **Share** or open in Preview.
+- **Ask AI:** pick a model, write a question and press Return. The capture is attached with your
+  drawings, and the answer arrives in a floating window where you can keep asking.
+- **Providers:** OpenAI, Anthropic and Google, with your own API keys. Each provider's list of
+  models is read from its API, and you choose which ones appear in the menu.
+- **History:** every question, by day, with its capture. Search it, continue a conversation,
+  delete it, or have it cleaned up after some days.
+
+| Conversation | History |
+| --- | --- |
+| ![Chat](docs/chat.png) | ![History](docs/history.png) |
+
+## Requirements
+
+macOS 15 Sequoia, 26 Tahoe or 27. It uses Liquid Glass on macOS 26 and later. The interface is in
+English and Spanish.
+
+## Install
+
+There is no signed download yet, so build it with Xcode 26 or later:
+
+```sh
+git clone https://github.com/Francisco-cor/vistazo.git
+cd vistazo
+scripts/build-app.sh
+cp -R build/Vistazo.app /Applications/
+open /Applications/Vistazo.app
+```
+
+The first time, Vistazo opens its settings with two things to do:
+
+1. **Allow screen recording**, then reopen the app.
+2. **Free the shortcut.** macOS uses ⌃⇧⌘4 for "Copy picture of selected area to the clipboard", and
+   its own shortcuts win. *Give it to Vistazo* turns that one off; you can turn it on again in System
+   Settings › Keyboard › Keyboard Shortcuts › Screenshots. Or choose another shortcut.
+
+Without a signing certificate the app is signed ad hoc, and macOS asks for the permission again
+after every rebuild.
+
+## Keys
+
+| Key | Action |
+| --- | --- |
+| Return, double click | Accept (copy, save or both: you choose in Settings) |
+| ⌘↩ | Ask AI |
+| ⌘C · ⌘S · ⇧⌘S | Copy · Save · Save As |
+| ⌘Z · ⇧⌘Z · Delete | Undo · Redo · Delete the selected drawing |
+| Arrows (with ⇧, 10 points) | Move the area or the selected drawing |
+| ⇧ while dragging | Square, circle, or a line at 45° |
+| Esc | Close the question, then cancel |
+
+## Privacy
+
+- A capture leaves your Mac only when you press Send, and goes straight to the provider you chose.
+  There is no server of ours and no telemetry.
+- API keys are kept in the macOS keychain.
+- The history is stored unencrypted in `~/Library/Application Support/Vistazo/History`. You can turn
+  it off.
+- OpenAI requests are sent with `store: false`. Claude requests to recent models use Anthropic's
+  `fallbacks` option: if a safety filter declines a question, another Claude model may answer it.
+- Blurred or pixelated text can sometimes be reconstructed. To hide a password or an account number,
+  cover it with a filled rectangle.
+
+## Development
+
+```sh
+swift test
+swift run Vistazo --demo picture.png                       # the editor over a picture, no permission needed
+VISTAZO_SNAPSHOTS=/some/folder swift test --filter snapshots  # pictures of every window
+```
+
+## En español
+
+Capturas de pantalla para macOS al estilo de Spectacle, de KDE: eliges un área, dibujas encima ahí
+mismo y la copias, la guardas o **le preguntas a GPT, Claude o Gemini sobre ella** sin salir de la
+captura. Usa tus propias claves de API y guarda un historial de preguntas por día. La interfaz sale
+en español si tu Mac está en español.
+
+Para instalarla, sigue los comandos de [Install](#install). La primera vez hay que permitir la
+grabación de pantalla y pulsar *Dárselo a Vistazo*, porque macOS ya usa ⌃⇧⌘4.
+
+## License
+
+[MIT](LICENSE). Vistazo is not affiliated with KDE, OpenAI, Anthropic or Google.

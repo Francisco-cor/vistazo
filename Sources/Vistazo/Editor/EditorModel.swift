@@ -1,0 +1,76 @@
+import AppKit
+
+/// What the editor can do with the finished capture.
+enum EditorAction {
+    case accept, cancel, copy, save, saveAs, extractText, share, openInPreview, ask(String), openSettings
+}
+
+/// State of the editor on one display.
+@MainActor
+final class EditorModel: ObservableObject {
+    let capture: DisplayCapture
+    let renderer: Renderer
+    var perform: (EditorAction) -> Void = { _ in }
+    /// Called when the user starts working on this display.
+    var activated: () -> Void = {}
+
+    @Published var region: CGRect?
+    @Published var tool: Tool = .region { didSet { if tool != .move { selectedID = nil } } }
+    @Published var document = AnnotationDocument()
+    @Published var selectedID: UUID?
+    @Published var isAsking = false
+    @Published var question = ""
+    /// True while a drag is in progress; the bars hide so they do not cover the work.
+    @Published var isDragging = false
+    @Published var style: InkStyle {
+        didSet {
+            Self.lastStyle = style
+            guard let id = selectedID, var a = document[id], a.style != style else { return }
+            if !styleEditIsOpen { document.checkpoint(); styleEditIsOpen = true }
+            a.style = style
+            document.replace(a)
+        }
+    }
+    /// Moving the width slider is one undo step, not one per tick.
+    private var styleEditIsOpen = false
+    private static var lastStyle = InkStyle()
+
+    init(capture: DisplayCapture) {
+        self.capture = capture
+        renderer = Renderer(base: capture.image, scale: capture.scale)
+        style = Self.lastStyle
+    }
+
+    var bounds: CGRect { CGRect(origin: .zero, size: capture.screen.frame.size) }
+
+    var pixelSize: String {
+        guard let region else { return "" }
+        let r = renderer.pixelRect(region)
+        return "\(Int(r.width))×\(Int(r.height))"
+    }
+
+    /// The tool whose options are on show.
+    var styledTool: Tool? {
+        if let id = selectedID { return document[id]?.tool }
+        return tool.drawsAnnotation ? tool : nil
+    }
+
+    func select(_ id: UUID?) {
+        selectedID = nil
+        styleEditIsOpen = false
+        if let id, let a = document[id] {
+            style = a.style
+            selectedID = id
+        }
+    }
+
+    func undo() { selectedID = nil; styleEditIsOpen = false; document.undo() }
+    func redo() { selectedID = nil; styleEditIsOpen = false; document.redo() }
+    func deleteSelected() {
+        guard let id = selectedID else { return }
+        selectedID = nil
+        document.remove(id)
+    }
+
+    func render() -> CGImage? { region.flatMap { renderer.export($0, annotations: document.annotations) } }
+}
