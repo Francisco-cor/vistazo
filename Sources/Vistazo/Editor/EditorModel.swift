@@ -21,6 +21,8 @@ final class EditorModel: ObservableObject {
     @Published var document = AnnotationDocument()
     @Published var selectedID: UUID?
     @Published var isAsking = false
+    /// Set while the text is being extracted, and for a moment after.
+    @Published var reading: Reading?
     /// Opening the box by hand puts the cursor in it. When it was already open it does not, so that
     /// ↩ and ⌘C still work on the capture.
     var focusesQuestion = false

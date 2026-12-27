@@ -161,7 +161,7 @@ struct ActionsBar: View {
                 button("Save", "square.and.arrow.down", .save)
                 button("Save As…", "folder", .saveAs)
                 button("Copy", "doc.on.doc", .copy)
-                button("Extract Text", "text.viewfinder", .extractText)
+                extractButton
                 Menu {
                     Button("Share…") { model.perform(.share) }
                     Button("Open in Preview") { model.perform(.openInPreview) }
@@ -185,6 +185,30 @@ struct ActionsBar: View {
         .padding(7)
         .modifier(BarBackground())
         .fixedSize()
+    }
+
+    private var extractButton: some View {
+        Button { model.perform(.extractText) } label: {
+            // The label keeps its place, so that the bar does not change its width.
+            label("Extract Text", "text.viewfinder").opacity(model.reading == nil ? 1 : 0).overlay {
+                if let reading = model.reading {
+                    HStack(spacing: 6) {
+                        ReadingIcon(state: reading)
+                        switch reading {
+                        case .working: Text("Reading…")
+                        case .done: Text("Copied")
+                        case .nothing: Text("No text")
+                        }
+                    }
+                    .font(.callout.weight(.medium))
+                    .fixedSize()
+                    .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: model.reading)
+        }
+        .buttonStyle(BarButtonStyle(isOn: false))
+        .allowsHitTesting(model.reading == nil)
     }
 
     @ViewBuilder private var askRow: some View {
@@ -281,7 +305,8 @@ struct LocalDownloads: View {
     @ObservedObject var local: LocalModels
 
     var body: some View {
-        ForEach(local.notInstalled) { item in
+        // The bigger ones are in the settings, with what they need.
+        ForEach(local.notInstalled.filter { !$0.isBig }) { item in
             if let done = local.progress[item.id] {
                 Button("Cancel \(item.name) (\(Self.percent(done)))") { local.cancel(item) }
             } else {

@@ -47,26 +47,26 @@ enum Output {
         }
     }
 
-    static func extractText(_ image: CGImage, screen: NSScreen) {
+    static func copy(_ text: String, to board: NSPasteboard) {
+        board.clearContents()
+        board.setString(text, forType: .string)
+    }
+
+    static func showCopied(_ text: String, on screen: NSScreen) {
+        Toast.show("Text copied", reading: .done, detail: text, on: screen)
+    }
+
+    /// For the first time, when macOS may still be preparing its models.
+    static func waitForText(_ read: Task<String, Error>, board: NSPasteboard, screen: NSScreen) {
+        Toast.show("Reading the text…", reading: .working, detail: String(localized: "The first time, macOS can take a minute to get ready."),
+                   on: screen, seconds: 180)
         Task {
-            // Normally it takes a moment, but the first time macOS may still be preparing.
-            let notice = Task {
-                try await Task.sleep(for: .milliseconds(400))
-                Toast.show("Reading the text…", symbol: "text.viewfinder", detail: String(localized: "The first time, macOS can take a minute to get ready."),
-                           on: screen, seconds: 180)
-            }
             do {
-                let text = try await TextRecognition.read(image)
-                notice.cancel()
-                guard !text.isEmpty else {
-                    Toast.show("No text found", symbol: "text.viewfinder", on: screen)
-                    return
-                }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(text, forType: .string)
-                Toast.show("Text copied", symbol: "text.viewfinder", detail: text, on: screen)
+                let text = try await read.value
+                guard !text.isEmpty else { return _ = Toast.show("No text found", reading: .nothing, on: screen) }
+                copy(text, to: board)
+                showCopied(text, on: screen)
             } catch {
-                notice.cancel()
                 Toast.hide()
                 NSAlert(error: error).runModal()
             }
@@ -116,11 +116,11 @@ enum Toast {
     private static var timer: Task<Void, Never>?
 
     @discardableResult
-    static func show(_ title: LocalizedStringResource, symbol: String, image: CGImage? = nil, detail: String? = nil,
+    static func show(_ title: LocalizedStringResource, symbol: String = "", reading: Reading? = nil, image: CGImage? = nil, detail: String? = nil,
                      on screen: NSScreen, seconds: Double = 2.6, action: (() -> Void)? = nil) -> NSPanel {
         current?.orderOut(nil)
         timer?.cancel()
-        let view = NSHostingView(rootView: ToastView(title: title, symbol: symbol, image: image, detail: detail) {
+        let view = NSHostingView(rootView: ToastView(title: title, symbol: symbol, reading: reading, image: image, detail: detail) {
             action?()
             hide()
         })
@@ -152,6 +152,7 @@ enum Toast {
 private struct ToastView: View {
     let title: LocalizedStringResource
     let symbol: String
+    let reading: Reading?
     let image: CGImage?
     let detail: String?
     let action: () -> Void
@@ -163,7 +164,9 @@ private struct ToastView: View {
                     .frame(maxWidth: 72, maxHeight: 48).clipShape(RoundedRectangle(cornerRadius: 5))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Label { Text(title) } icon: { Image(systemName: symbol) }.font(.callout.weight(.medium))
+                Label { Text(title) } icon: {
+                    if let reading { ReadingIcon(state: reading) } else { Image(systemName: symbol) }
+                }.font(.callout.weight(.medium))
                 if let detail { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(3).frame(maxWidth: 260, alignment: .leading) }
             }
         }

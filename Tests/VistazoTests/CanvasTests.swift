@@ -297,6 +297,53 @@ import Testing
         capture.close()
     }
 
+    @Test func extractingTextShowsHowItGoes() async throws {
+        let board = NSPasteboard(name: .init("VistazoTests-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        func start(patience: Duration = .seconds(3), _ read: @escaping (CGImage) async throws -> String) throws -> (CaptureSession, EditorModel, () -> Bool) {
+            var ended = false
+            let capture = CaptureSession(captures: [model.capture], wholeScreen: false, settings: Self.settings(),
+                                         onAsk: { _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
+            capture.readText = read
+            capture.board = board
+            capture.patience = patience
+            let editor = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible }?.canvas.model)
+            editor.region = CGRect(x: 100, y: 100, width: 300, height: 200)
+            editor.perform(.extractText)
+            #expect(editor.reading == .working)
+            return (capture, editor, { ended })
+        }
+        func wait(_ done: () -> Bool) async throws { for _ in 0..<150 where !done() { try await Task.sleep(for: .milliseconds(20)) } }
+
+        // It ends with a check, and then the editor closes.
+        var (capture, editor, ended) = try start { _ in "One" }
+        try await wait { editor.reading == .done }
+        #expect(editor.reading == .done && !ended() && board.string(forType: .string) == "One")
+        try await wait(ended)
+        #expect(ended())
+
+        // Without text there is nothing to copy, and the editor stays.
+        (capture, editor, ended) = try start { _ in "" }
+        try await wait { editor.reading == .nothing }
+        try await wait { editor.reading == nil }
+        #expect(editor.reading == nil && !ended() && board.string(forType: .string) == "One")
+        capture.close()
+
+        // Cancelling copies nothing.
+        (capture, editor, ended) = try start { _ in try? await Task.sleep(for: .milliseconds(200)); return "Two" }
+        editor.perform(.cancel)
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(ended() && board.string(forType: .string) == "One")
+
+        // When it takes long the screen is given back, and the text arrives all the same.
+        (capture, editor, ended) = try start(patience: .milliseconds(100)) { _ in try? await Task.sleep(for: .seconds(1)); return "Four" }
+        try await wait(ended)
+        #expect(ended() && board.string(forType: .string) == "One")
+        for _ in 0..<100 where board.string(forType: .string) != "Four" { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(board.string(forType: .string) == "Four")
+        Toast.hide()
+    }
+
     @Test func theMenuOffersTheLatestConversations() async throws {
         let store = HistoryStore(folder: URL.temporaryDirectory.appending(path: "VistazoTests-\(UUID().uuidString)"))
         defer { try? FileManager.default.removeItem(at: store.folder) }

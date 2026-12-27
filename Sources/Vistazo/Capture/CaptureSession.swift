@@ -81,6 +81,12 @@ final class CaptureSession {
     private let onSettings: () -> Void
     private let onEnd: () -> Void
     private var panels: [(model: EditorModel, panel: OverlayPanel)] = []
+    private var extraction: Task<Void, Never>?
+    /// The tests change these.
+    var readText: (CGImage) async throws -> String = TextRecognition.read
+    var board = NSPasteboard.general
+    /// How long the screen stays frozen while the text is being read.
+    var patience = Duration.seconds(3)
 
     /// `asking` opens the question box this time, however the user left it.
     init(captures: [DisplayCapture], wholeScreen: Bool, asking: Bool = false, settings: AppSettings,
@@ -122,10 +128,49 @@ final class CaptureSession {
 
     func close() {
         guard !panels.isEmpty else { return }
+        extraction?.cancel()
         panels.forEach { $0.panel.orderOut(nil); $0.panel.contentView = nil }
         panels.removeAll()
         NSCursor.arrow.set()
         onEnd()
+    }
+
+    /// The button shows how it goes. If it takes long, a notice in the corner goes on with it.
+    private func extractText(_ image: CGImage, model: EditorModel, screen: NSScreen) {
+        guard model.reading == nil else { return }
+        model.reading = .working
+        let read = Task { [readText] in try await readText(image) }
+        let board = board
+        extraction = Task { [weak self, patience] in
+            let handOver = Task { [weak self] in
+                try await Task.sleep(for: patience)
+                self?.extraction = nil
+                self?.close()
+                Output.waitForText(read, board: board, screen: screen)
+            }
+            // Long enough to be seen.
+            async let shown: Void? = try? Task.sleep(for: .milliseconds(500))
+            let result = await read.result
+            _ = await shown
+            guard !handOver.isCancelled, let self, !Task.isCancelled, !panels.isEmpty else { return handOver.cancel() }
+            handOver.cancel()
+            switch result {
+            case .failure(let error):
+                close()
+                NSAlert(error: error).runModal()
+            case .success(let text) where text.isEmpty:
+                model.reading = .nothing
+                try? await Task.sleep(for: .seconds(1.5))
+                model.reading = nil
+            case .success(let text):
+                Output.copy(text, to: board)
+                model.reading = .done
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                close()
+                Output.showCopied(text, on: screen)
+            }
+        }
     }
 
     private func perform(_ action: EditorAction, model: EditorModel, panel: OverlayPanel) {
@@ -161,7 +206,7 @@ final class CaptureSession {
                 panels.forEach { $0.panel.orderFrontRegardless() }
                 panel.makeKey()
             }
-        case .extractText: close(); Output.extractText(image, screen: screen)
+        case .extractText: extractText(image, model: model, screen: screen)
         case .share: close(); Output.share(image, scale: scale, screen: screen)
         case .openInPreview: close(); Output.openInPreview(image, scale: scale, screen: screen)
         case .ask(let question):

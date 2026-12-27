@@ -41,6 +41,9 @@
 "Saved in %@" = "Guardado en %@";
 "Reading the text…" = "Leyendo el texto…";
 "The first time, macOS can take a minute to get ready." = "La primera vez, macOS puede tardar un minuto en prepararse.";
+"Reading…" = "Leyendo…";
+"Copied" = "Copiado";
+"No text" = "Sin texto";
 "No text found" = "No se encontró texto";
 "Text copied" = "Texto copiado";
 "The image could not be prepared." = "No se pudo preparar la imagen.";
