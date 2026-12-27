@@ -41,8 +41,7 @@ There is no signed download yet, so build it with Xcode 26 or later:
 git clone https://github.com/Francisco-cor/vistazo.git
 cd vistazo
 scripts/build-app.sh
-cp -R build/Vistazo.app /Applications/
-open /Applications/Vistazo.app
+scripts/install.sh   # closes Vistazo, copies it to /Applications and opens it
 ```
 
 The first time, Vistazo opens its settings with two things to do:

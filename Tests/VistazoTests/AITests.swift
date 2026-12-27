@@ -162,6 +162,23 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
         #expect(WireFormat.curated(.google, offered(.google, ["gemini-3.8-flash", "gemini-helium"])).map(\.model) == ["gemini-helium"])
         #expect(WireFormat.curated(.anthropic, offered(.anthropic, ["new"])).count == 1)
     }
+    @MainActor @Test func oldGoListGetsTheAnnouncedModels() {
+        let defaults = UserDefaults(suiteName: "VistazoTests-\(UUID().uuidString)")!
+        let flash = AIModel(provider: .opencodeGo, model: "deepseek-v4.1-flash", name: "Flash")
+        let old = AppSettings(defaults: defaults)
+        old[.opencodeGo] = .init(hasKey: true, available: [flash, AIModel(provider: .opencodeGo, model: "hy4", name: "Hy4")], enabled: [flash.id])
+        let new = AppSettings(defaults: defaults)
+        #expect(new[.opencodeGo].hasKey && new[.opencodeGo].available.count == 34 && new.models(.opencodeGo).count == 32)
+        // Once updated, a choice of a single model is the user's.
+        new[.opencodeGo].enabled = [flash.id]
+        #expect(AppSettings(defaults: defaults).models(.opencodeGo).map(\.model) == [flash.model])
+    }
+    @Test func aWithheldKeyIsNotAMissingKey() {
+        #expect(Keychain.problem(errSecSuccess, .opencodeGo, replaced: false) == nil)
+        #expect(Keychain.problem(errSecItemNotFound, .opencodeGo, replaced: true) as? AIError == .missingKey(.opencodeGo))
+        #expect(Keychain.problem(errSecAuthFailed, .opencodeGo, replaced: true) as? AIError == .appReplaced)
+        #expect((Keychain.problem(errSecAuthFailed, .opencodeGo, replaced: false) as NSError?)?.domain == NSOSStatusErrorDomain)
+    }
     @Test func garbage() { #expect(throws: AIError.badResponse) { try WireFormat.parseModels(.openai, data: Data("<html>".utf8)) } }
 }
 

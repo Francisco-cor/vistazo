@@ -56,6 +56,12 @@ final class AppSettings: ObservableObject {
         historyDays = load("historyDays", 0)
         modelID = load("modelID", "")
         states = load("providers", [:])
+        // Early versions suggested one Go model and hid those that do not see images.
+        if let go = states[Provider.opencodeGo.rawValue], go.enabled == ["opencode-go/deepseek-v4.1-flash"],
+           !go.available.contains(where: { $0.textOnly == true }) {
+            states[Provider.opencodeGo.rawValue] = nil
+            self[.opencodeGo].hasKey = go.hasKey
+        }
     }
 
     subscript(p: Provider) -> ProviderState {

@@ -37,8 +37,29 @@ enum Keychain {
     static func credential(_ p: Provider) async throws -> String {
         if p == .chatgpt { return try await ChatGPTAccount.shared.accessToken() }
         if p == .local { return "" }
-        guard let key = read(p.rawValue), !key.isEmpty else { throw AIError.missingKey(p) }
+        var q = query(p.rawValue)
+        q[kSecReturnData] = true
+        var out: CFTypeRef?
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        if let problem = problem(status, p, replaced: wasReplaced) { throw problem }
+        guard let data = out as? Data, let key = String(data: data, encoding: .utf8), !key.isEmpty else { throw AIError.missingKey(p) }
         return key
+    }
+
+    /// "There is no key" only when there is none; a key that macOS withholds has another remedy.
+    static func problem(_ status: OSStatus, _ p: Provider, replaced: @autoclosure () -> Bool) -> Error? {
+        switch status {
+        case errSecSuccess: nil
+        case errSecItemNotFound: AIError.missingKey(p)
+        default: replaced() ? AIError.appReplaced : failure(status)
+        }
+    }
+
+    /// The app on disk is no longer the one running, so macOS does not trust this process.
+    private static var wasReplaced: Bool {
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return false }
+        return SecCodeCheckValidity(code, [], nil) != errSecSuccess
     }
 
     private static func failure(_ s: OSStatus) -> Error {

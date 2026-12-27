@@ -135,7 +135,7 @@ struct ChatMessage: Codable, Identifiable, Equatable {
 enum AIError: LocalizedError, Equatable {
     case http(status: Int, message: String)
     case provider(String)
-    case interrupted, badResponse, missingKey(Provider), badImage
+    case interrupted, badResponse, missingKey(Provider), appReplaced, badImage
     /// The ChatGPT session ended, or the limit of the plan was reached.
     case signedOut, planLimit
     case noLocalHelper, localStopped, badDownload
@@ -149,6 +149,7 @@ enum AIError: LocalizedError, Equatable {
         case .interrupted: String(localized: "The connection closed before the answer was complete.")
         case .badResponse: String(localized: "The provider sent a response that could not be read.")
         case .missingKey(let p): String(localized: "There is no API key for \(p.name). Add it in Settings.")
+        case .appReplaced: String(localized: "Vistazo was updated while it was open, so macOS does not let it read your key. Quit Vistazo and open it again.")
         case .signedOut: String(localized: "Your ChatGPT session ended. Sign in again in Settings.")
         case .planLimit: String(localized: "You reached the usage limit of your ChatGPT plan, or the one you set for Vistazo.")
         case .noLocalHelper: String(localized: "This build of Vistazo cannot run models on the Mac. It needs Apple silicon and the MLX helper.")

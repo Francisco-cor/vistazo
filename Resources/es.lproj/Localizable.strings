@@ -60,6 +60,7 @@
 "The provider sent a response that could not be read." = "El proveedor envió una respuesta que no se pudo leer.";
 "The provider could not answer." = "El proveedor no pudo responder.";
 "There is no API key for %@. Add it in Settings." = "No hay clave de API para %@. Añádela en Ajustes.";
+"Vistazo was updated while it was open, so macOS does not let it read your key. Quit Vistazo and open it again." = "Vistazo se actualizó mientras estaba abierto y macOS no le deja leer tu clave. Sal de Vistazo y vuelve a abrirlo.";
 "Choose a model in Settings first." = "Primero elige un modelo en Ajustes.";
 
 /* ChatGPT plan */
