@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Puts SwiftUI in an item of a menu.
 final class MenuHost: NSHostingView<AnyView> {
-    static let width: CGFloat = 350
+    static let width: CGFloat = 410
     private let pointer = MenuPointer()
 
     init(_ view: some View, height: CGFloat) {
@@ -182,7 +182,11 @@ struct RecentView: View {
 
     static let row: CGFloat = 38
     /// The half row tells that there are more below.
-    static func height(_ count: Int) -> CGFloat { row * (count > 5 ? 5.5 : CGFloat(count)) }
+    /// Without open windows, it takes their place.
+    static func height(_ count: Int, withWindows: Bool) -> CGFloat {
+        let most = withWindows ? 5 : 9
+        return row * (count > most ? CGFloat(most) + 0.5 : CGFloat(count))
+    }
 
     @MainActor final class Thumbnails { var images: [UUID: NSImage] = [:] }
 

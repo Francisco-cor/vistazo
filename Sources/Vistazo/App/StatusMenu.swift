@@ -14,6 +14,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let thumbnails = RecentView.Thumbnails()
     private let chats: ChatWindows
     let open = OpenWindows()
+    private weak var recents: NSMenuItem?
 
     init(history: HistoryStore, settings: AppSettings, chats: ChatWindows, perform: @escaping (Command) -> Void) {
         self.history = history
@@ -32,25 +33,33 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         add(String(localized: "Capture and Ask AI"), "sparkles", .captureAndAsk)
         add(String(localized: "New Conversation"), "square.and.pencil", .newConversation)
 
+        let recent = Array(history.conversations.prefix(Self.recentCount))
         open.show(chats.windows)
         if !open.cards.isEmpty {
             let line = NSMenuItem.separator()
             menu.addItem(line)
-            let windows = add(OpenWindowsView(open: open, canCloseAll: settings.keepHistory) { [weak self] window in
+            let windows = item(OpenWindowsView(open: open, canCloseAll: settings.keepHistory) { [weak self] window in
                 self?.close { window.makeKeyAndOrderFront(nil) }
             }, height: OpenWindowsView.height)
-            open.onEmpty = { [weak menu] in [line, windows].forEach { menu?.removeItem($0) } }
+            menu.addItem(windows)
+            open.onEmpty = { [weak self] in
+                [line, windows].forEach { self?.menu.removeItem($0) }
+                // An open menu makes room for a new item, but not for one that grows.
+                if let self, let old = recents, let i = menu.items.firstIndex(of: old) {
+                    menu.removeItem(at: i)
+                    menu.insertItem(item(recent, withWindows: false), at: i)
+                }
+            }
         }
 
         menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: String(localized: "Recent Conversations")))
-        let recent = Array(history.conversations.prefix(Self.recentCount))
         if recent.isEmpty {
             menu.addItem(withTitle: String(localized: "No questions yet"), action: nil, keyEquivalent: "")
         } else {
-            _ = add(RecentView(conversations: recent, cover: { [history] in history.cover($0) }, thumbnails: thumbnails) { [weak self] c in
-                self?.close { self?.perform(.open(c)) }
-            }, height: RecentView.height(recent.count))
+            let list = item(recent, withWindows: !open.cards.isEmpty)
+            menu.addItem(list)
+            recents = list
             add(String(localized: "All History…"), "clock", .history)
         }
 
@@ -80,11 +89,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         #endif
     }
 
-    private func add(_ view: some View, height: CGFloat) -> NSMenuItem {
+    private func item(_ view: some View, height: CGFloat) -> NSMenuItem {
         let item = NSMenuItem()
         item.view = MenuHost(view, height: height)
-        menu.addItem(item)
         return item
+    }
+
+    private func item(_ recent: [Conversation], withWindows: Bool) -> NSMenuItem {
+        item(RecentView(conversations: recent, cover: { [history] in history.cover($0) }, thumbnails: thumbnails) { [weak self] c in
+            self?.close { self?.perform(.open(c)) }
+        }, height: RecentView.height(recent.count, withWindows: withWindows))
     }
 
     /// The menu closes first, so that it does not take the keyboard from the window.

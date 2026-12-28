@@ -22,7 +22,7 @@ import Testing
         window.setFrame(CGRect(x: 200, y: 200, width: 500, height: 600), display: true)
         let frame = window.frame
         #expect(window.performKeyEquivalent(with: key("k", window)))
-        try await Task.sleep(for: .milliseconds(300))
+        for _ in 0..<150 where !(window.firstResponder is NSTextView) { try await Task.sleep(for: .milliseconds(20)) }
         #expect(chats.windows.count == 1 && window.session.isBlank && window.title != "Old question" && window.frame == frame)
         #expect(window.firstResponder is NSTextView)
         #expect(store.conversations.map(\.id) == [old.id] && store.conversations[0].messages.count == 2)
@@ -91,10 +91,10 @@ import Testing
         guard case .capture? = status.menu.items[0].representedObject as? StatusMenu.Command, case .captureAndAsk? = status.menu.items[1].representedObject as? StatusMenu.Command,
               case .newConversation? = status.menu.items[2].representedObject as? StatusMenu.Command else { Issue.record("The captures and the new conversation are not the first ones"); return }
 
-        try fill(8)
+        try fill(14)
         status.menuNeedsUpdate(status.menu)
         // Only the conversations, and no more than fit.
-        #expect(hosts().map(\.frame.height) == [RecentView.row * 5.5])
+        #expect(hosts().map(\.frame.height) == [RecentView.row * 9.5])
         status.close { chosen.append(.history) }
         try await Task.sleep(for: .milliseconds(50))
         #expect(chosen.count == 1)
@@ -102,17 +102,18 @@ import Testing
         for c in store.conversations.prefix(3) { chats.resume(c) }
         try await Task.sleep(for: .milliseconds(300))
         status.menuNeedsUpdate(status.menu)
+        #expect(hosts().last?.frame.height == RecentView.row * 5.5)
         #expect(hosts().count == 2 && status.open.cards.map(\.window.title) == chats.windows.reversed().map(\.title))
         #expect(status.open.cards.allSatisfy { $0.picture != nil })
 
         let items = status.menu.items.count
         status.open.close([chats.windows[0]])
-        #expect(chats.windows.count == 2 && status.open.cards.count == 2 && store.conversations.count == 8)
+        #expect(chats.windows.count == 2 && status.open.cards.count == 2 && store.conversations.count == 14)
         chats.windows[0].session.draft = "Not sent"
         #expect(chats.windows[0].session.hasUnsent && !chats.windows[1].session.hasUnsent)
         // With the last one the section goes away, also from the open menu.
         status.open.close(chats.windows)
-        #expect(chats.windows.isEmpty && hosts().count == 1 && status.menu.items.count == items - 2)
+        #expect(chats.windows.isEmpty && hosts().map(\.frame.height) == [RecentView.row * 9.5] && status.menu.items.count == items - 2)
     }
 
     /// The menu as it opens, with real clicks in it. VISTAZO_SNAPSHOTS=folder swift test --filter statusMenuSnapshot
@@ -174,6 +175,12 @@ import Testing
                 mouse([.leftMouseDown, .leftMouseUp], 0, 104, 37)
                 print("menu: after the x,", chats.windows.count, "windows,", status.open.cards.count, "cards, menu open:", own().subtracting(before).count)
                 shoot("s-closed.png")
+                if ProcessInfo.processInfo.environment["VISTAZO_LOOK"] == "light" {
+                    status.open.close(chats.windows)
+                    spin(0.4)
+                    shoot("s-none.png")
+                    return status.menu.cancelTracking()
+                }
                 picked = status.open.cards[1].window
                 #expect(front() != picked?.windowNumber)
                 mouse([.leftMouseDown, .leftMouseUp], 0, 170, 70)
@@ -189,7 +196,7 @@ import Testing
         }, forMode: .common)
         for _ in 0..<100 where !isClosed { try await Task.sleep(for: .milliseconds(50)) }
         try await Task.sleep(for: .milliseconds(200))
-        #expect(chats.windows.count == 4 && picked != nil && front() == picked?.windowNumber)
+        #expect(chats.windows.isEmpty || chats.windows.count == 4 && picked != nil && front() == picked?.windowNumber)
     }
 
     /// VISTAZO_SNAPSHOTS=folder swift test --filter windowSnapshot
