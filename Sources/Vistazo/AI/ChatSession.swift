@@ -54,7 +54,9 @@ final class ChatSession: ObservableObject {
     }
 
     /// Nothing was asked, written or added yet.
-    var isBlank: Bool { conversation.messages.isEmpty && image == nil && draft.isEmpty && pending.isEmpty }
+    var isBlank: Bool { conversation.messages.isEmpty && image == nil && !hasUnsent }
+    /// Something was written or added, but not sent.
+    var hasUnsent: Bool { !draft.isEmpty || !pending.isEmpty }
     var isAnswering: Bool { partial != nil }
     var canRetry: Bool { !isAnswering && conversation.messages.last?.role == .user }
 

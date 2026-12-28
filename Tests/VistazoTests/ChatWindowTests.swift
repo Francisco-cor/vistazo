@@ -71,6 +71,127 @@ import Testing
         #expect(try cells(.rtf) == 9)
     }
 
+    private func fill(_ count: Int) throws {
+        for i in 1...count {
+            let date = Date.now.addingTimeInterval(Double(i) * 60 - 7200)
+            try store.save(Conversation(created: date, updated: date, messages: [ChatMessage(role: .user, text: "Question \(i) about something that is written in the capture"),
+                                                                                ChatMessage(role: .assistant, text: "# Answer \(i)\n\nIt is a **door**, and it is open.\n\n| A | B |\n|---|---|\n| 1 | 2 |", model: settings.currentModel)],
+                                        withoutCapture: i % 3 == 0 ? true : nil),
+                           capture: i % 3 == 0 ? nil : ImageFile.png(CanvasTests.wallpaper(400, 300)))
+        }
+    }
+
+    @Test func theMenuManagesTheOpenWindows() async throws {
+        let chats = ChatWindows(settings: settings, pool: SessionPool(settings: settings, history: store))
+        defer { chats.windows.forEach { $0.close() }; try? FileManager.default.removeItem(at: store.folder) }
+        var chosen: [StatusMenu.Command] = []
+        let status = StatusMenu(history: store, settings: settings, chats: chats) { chosen.append($0) }
+        func hosts() -> [MenuHost] { status.menu.items.compactMap { $0.view as? MenuHost } }
+        #expect(hosts().isEmpty)
+        guard case .capture? = status.menu.items[0].representedObject as? StatusMenu.Command, case .captureAndAsk? = status.menu.items[1].representedObject as? StatusMenu.Command,
+              case .newConversation? = status.menu.items[2].representedObject as? StatusMenu.Command else { Issue.record("The captures and the new conversation are not the first ones"); return }
+
+        try fill(8)
+        status.menuNeedsUpdate(status.menu)
+        // Only the conversations, and no more than fit.
+        #expect(hosts().map(\.frame.height) == [RecentView.row * 5.5])
+        status.close { chosen.append(.history) }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(chosen.count == 1)
+
+        for c in store.conversations.prefix(3) { chats.resume(c) }
+        try await Task.sleep(for: .milliseconds(300))
+        status.menuNeedsUpdate(status.menu)
+        #expect(hosts().count == 2 && status.open.cards.map(\.window.title) == chats.windows.reversed().map(\.title))
+        #expect(status.open.cards.allSatisfy { $0.picture != nil })
+
+        let items = status.menu.items.count
+        status.open.close([chats.windows[0]])
+        #expect(chats.windows.count == 2 && status.open.cards.count == 2 && store.conversations.count == 8)
+        chats.windows[0].session.draft = "Not sent"
+        #expect(chats.windows[0].session.hasUnsent && !chats.windows[1].session.hasUnsent)
+        // With the last one the section goes away, also from the open menu.
+        status.open.close(chats.windows)
+        #expect(chats.windows.isEmpty && hosts().count == 1 && status.menu.items.count == items - 2)
+    }
+
+    /// The menu as it opens, with real clicks in it. VISTAZO_SNAPSHOTS=folder swift test --filter statusMenuSnapshot
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] != nil))
+    func statusMenuSnapshot() async throws {
+        let folder = URL(filePath: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"]!)
+        NSApplication.shared.appearance = ProcessInfo.processInfo.environment["VISTAZO_LOOK"].flatMap { NSAppearance(named: $0 == "dark" ? .darkAqua : .aqua) }
+        defer { NSApp.appearance = nil }
+        let chats = ChatWindows(settings: settings, pool: SessionPool(settings: settings, history: store))
+        defer { chats.windows.forEach { $0.close() }; try? FileManager.default.removeItem(at: store.folder) }
+        try fill(12)
+        for c in store.conversations.prefix(4) { chats.resume(c) }
+        chats.converse()
+        try await Task.sleep(for: .milliseconds(800))
+        let status = StatusMenu(history: store, settings: settings, chats: chats) { _ in }
+        let clock = ContinuousClock()
+        print("menu built in", clock.measure { status.menuNeedsUpdate(status.menu) })
+        func own() -> Set<Int> {
+            Set((CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+                .filter { $0[kCGWindowOwnerPID as String] as? Int32 == getpid() }.compactMap { $0[kCGWindowNumber as String] as? Int })
+        }
+        /// The list goes from front to back.
+        func front() -> Int? {
+            (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+                .compactMap { $0[kCGWindowNumber as String] as? Int }.first { n in chats.windows.contains { $0.windowNumber == n } }
+        }
+        var picked: ChatWindow?
+        let before = own()
+        let timer = Timer(timeInterval: 1, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                RunLoop.current.run(mode: .eventTracking, before: .now + 0.3)
+                for (i, w) in own().subtracting(before).enumerated() { try? CanvasTests.picture(of: w, folder.appending(path: "s-\(i).png")) }
+                @MainActor func spin(_ time: TimeInterval) { let end = Date.now + time; while Date.now < end { RunLoop.current.run(mode: .eventTracking, before: end) } }
+                // Points from the top left corner.
+                @MainActor func mouse(_ types: [NSEvent.EventType], _ host: Int, _ x: CGFloat, _ y: CGFloat) {
+                    guard let view = status.menu.items.compactMap({ $0.view as? MenuHost })[host] as MenuHost?, let window = view.window else { return print("no window") }
+                    let point = view.convert(CGPoint(x: x, y: view.isFlipped ? y : view.bounds.height - y), to: nil)
+                    for type in types {
+                        if type == .mouseMoved {
+                            // The system sends these when the pointer goes in.
+                            @MainActor func enter(_ v: NSView) {
+                                for area in v.trackingAreas {
+                                    guard let owner = area.owner as? NSResponder, let e = NSEvent.enterExitEvent(with: .mouseEntered, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil) else { continue }
+                                    owner.mouseEntered(with: e)
+                                    if let m = NSEvent.mouseEvent(with: .mouseMoved, location: point, modifierFlags: [], timestamp: e.timestamp, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0) { owner.mouseMoved(with: m) }
+                                }
+                                v.subviews.forEach(enter)
+                            }
+                            enter(view)
+                        } else if let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { window.sendEvent(e) }
+                    }
+                    spin(0.25)
+                }
+                @MainActor func shoot(_ name: String) { for w in own().subtracting(before) { try? CanvasTests.picture(of: w, folder.appending(path: name)) } }
+                mouse([.mouseMoved], 1, 100, 60)
+                shoot("s-row.png")
+                mouse([.mouseMoved], 0, 103, 36)
+                shoot("s-card.png")
+                mouse([.leftMouseDown, .leftMouseUp], 0, 104, 37)
+                print("menu: after the x,", chats.windows.count, "windows,", status.open.cards.count, "cards, menu open:", own().subtracting(before).count)
+                shoot("s-closed.png")
+                picked = status.open.cards[1].window
+                #expect(front() != picked?.windowNumber)
+                mouse([.leftMouseDown, .leftMouseUp], 0, 170, 70)
+                status.menu.cancelTracking()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        chats.windows[0].makeKeyAndOrderFront(nil)
+        // From a timer, as from a click: inside a task, no other would run until the menu closes.
+        var isClosed = false
+        RunLoop.main.add(Timer(timeInterval: 0.1, repeats: false) { _ in
+            MainActor.assumeIsolated { status.menu.popUp(positioning: nil, at: CGPoint(x: 300, y: 850), in: nil); isClosed = true }
+        }, forMode: .common)
+        for _ in 0..<100 where !isClosed { try await Task.sleep(for: .milliseconds(50)) }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(chats.windows.count == 4 && picked != nil && front() == picked?.windowNumber)
+    }
+
     /// VISTAZO_SNAPSHOTS=folder swift test --filter windowSnapshot
     @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] != nil))
     func windowSnapshot() async throws {

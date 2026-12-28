@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var pool = SessionPool(settings: settings, history: history)
     private let hotKey = HotKey()
     private var statusItem: NSStatusItem?
-    private lazy var statusMenu = StatusMenu(history: history, settings: settings) { [weak self] in self?.perform($0) }
+    private lazy var statusMenu = StatusMenu(history: history, settings: settings, chats: chats) { [weak self] in self?.perform($0) }
     private var capture: CaptureSession?
     private var isStarting = false
     private var settingsWindow: NSWindow?

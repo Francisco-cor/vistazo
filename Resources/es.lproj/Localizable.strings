@@ -250,3 +250,9 @@
 "Open another window with a new conversation (⌘N)" = "Abre otra ventana con una conversación nueva (⌘N)";
 "Copy table" = "Copiar tabla";
 "Copy the table for documents and spreadsheets. In a text box it is pasted as text." = "Copia la tabla para documentos y hojas de cálculo. En un cuadro de texto se pega como texto.";
+
+/* Open windows in the menu */
+"Open Windows" = "Ventanas abiertas";
+"Close All" = "Cerrar todas";
+"Close window" = "Cerrar ventana";
+"The conversations stay in the history. Windows with something unsent are left open." = "Las conversaciones quedan en el historial. Las ventanas con algo sin enviar se dejan abiertas.";

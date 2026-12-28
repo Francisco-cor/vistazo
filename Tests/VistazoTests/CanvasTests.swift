@@ -428,36 +428,6 @@ import Testing
         Toast.hide()
     }
 
-    @Test func theMenuOffersTheLatestConversations() async throws {
-        let store = HistoryStore(folder: URL.temporaryDirectory.appending(path: "VistazoTests-\(UUID().uuidString)"))
-        defer { try? FileManager.default.removeItem(at: store.folder) }
-        var chosen: [StatusMenu.Command] = []
-        let status = StatusMenu(history: store, settings: Self.settings()) { chosen.append($0) }
-        #expect(!status.menu.items.contains { if case .open? = $0.representedObject as? StatusMenu.Command { true } else { false } })
-        let png = ImageFile.png(Self.wallpaper(400, 300))
-        for i in 1...12 {
-            let date = Date.now.addingTimeInterval(Double(i) * 60 - 3600)
-            try store.save(Conversation(created: date, updated: date, messages: [ChatMessage(role: .user, text: "Question \(i)\n" + String(repeating: "x", count: 60))]), capture: png)
-        }
-        status.menuNeedsUpdate(status.menu)
-        let items = status.menu.items
-        guard case .capture? = items[0].representedObject as? StatusMenu.Command, case .captureAndAsk? = items[1].representedObject as? StatusMenu.Command,
-              case .newConversation? = items[2].representedObject as? StatusMenu.Command else {
-            Issue.record("The captures and the new conversation are not the first ones"); return
-        }
-        let recent = items.filter { if case .open? = $0.representedObject as? StatusMenu.Command { true } else { false } }
-        #expect(recent.count == StatusMenu.recentCount && recent[0].title.hasPrefix("Question 12 x") && recent[0].title.count == 45)
-        for _ in 0..<100 where recent.contains(where: { $0.image?.size.width != 34 }) { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(recent.allSatisfy { $0.image?.size.width == 34 })
-        status.menu.performActionForItem(at: status.menu.index(of: recent[1]))
-        guard case .open(let c)? = chosen.first else { Issue.record("Nothing was chosen"); return }
-        #expect(c.title.hasPrefix("Question 11"))
-        // Without pictures, it has an icon of the same size.
-        try store.save(Conversation(messages: [ChatMessage(role: .user, text: "Only text")], withoutCapture: true))
-        status.menuNeedsUpdate(status.menu)
-        #expect(status.menu.items.first { $0.title == "Only text" }?.image?.size.width == 34)
-    }
-
     @Test func readsText() async throws {
         TextRecognition.prepare()
         let text = try await TextRecognition.read(Self.wallpaper(1600, 900))
