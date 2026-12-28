@@ -48,9 +48,10 @@ import Testing
 
     @Test func aBrokenLlamaServerIsReported() async throws {
         let ministral = try #require(LocalModel.catalog.first { $0.engine == .llama })
-        let engine = LlamaEngine(root: URL.temporaryDirectory.appending(path: "VistazoEngines-\(UUID().uuidString)"))
+        var engine = LocalEngine.llama
+        engine.root = URL.temporaryDirectory.appending(path: "VistazoEngines-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: engine.folder, withIntermediateDirectories: true)
-        try FileManager.default.moveItem(at: runner("exit 1").helper, to: engine.server)
+        try FileManager.default.moveItem(at: runner("exit 1").helper, to: engine.main)
         let r = LocalRunner(llama: engine)
         await #expect(throws: AIError.localStopped) { for try await _ in r.stream(ministral.model, messages: question, image: image) {} }
     }
@@ -141,8 +142,8 @@ extension NetworkTests {
             return (200, r.url!.lastPathComponent == "config.json" ? "{}" : "weights")
         }
         let local = LocalModels(settings: settings, offered: [item], folder: folder, session: FakeServer.client.session,
-                                // Not the real one, which it would delete.
-                                llama: LlamaEngine(root: folder.appending(path: "engines")))
+                                // Not the real ones, which it would delete.
+                                engines: [:])
         local.notifies = false
         #expect(settings.models(.local).isEmpty)
         local.download(item)
@@ -181,8 +182,11 @@ extension NetworkTests {
             return (200, r.url!.path.hasPrefix("/api/") ? #"{"siblings":[{"rfilename":"m.gguf","size":2},{"rfilename":"other.gguf","size":2}]}"# : "ok")
         }
         for (hash, works) in [("00", false), (sha, true)] {
-            let engine = LlamaEngine(sha256: hash, root: folder.appending(path: "engines"), session: FakeServer.client.session)
-            let local = LocalModels(settings: settings, offered: [gguf], folder: folder.appending(path: "models"), session: FakeServer.client.session, llama: engine)
+            var engine = LocalEngine.llama
+            engine.sha256 = hash
+            engine.root = folder.appending(path: "engines")
+            engine.session = FakeServer.client.session
+            let local = LocalModels(settings: settings, offered: [gguf], folder: folder.appending(path: "models"), session: FakeServer.client.session, engines: [.llama: engine])
             local.notifies = false
             local.download(gguf)
             for _ in 0..<200 where local.progress["m"] != nil { try await Task.sleep(for: .milliseconds(20)) }

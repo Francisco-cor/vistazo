@@ -12,22 +12,26 @@ final class LocalModels: ObservableObject {
     @Published private(set) var installed: Set<String> = []
 
     /// The part of the catalog that this build can run.
-    let offered: [LocalModel]
+    private let all: [LocalModel]
+    /// To ask them about a capture.
+    var offered: [LocalModel] { all.filter { !LocalModel.readers.contains($0) } }
+    /// To extract its text.
+    var readers: [LocalModel] { all.filter { LocalModel.readers.contains($0) } }
     let folder: URL
     var notifies = true
     private let settings: AppSettings
     private let session: URLSession
-    private let llama: LlamaEngine
+    private let engines: [LocalModel.Engine: LocalEngine]
     private var downloads: [String: Task<Void, Never>] = [:]
 
-    init(settings: AppSettings, offered: [LocalModel] = LocalModel.catalog.filter { LocalRunner().canRun($0) },
+    init(settings: AppSettings, offered: [LocalModel] = (LocalModel.catalog + LocalModel.readers).filter { LocalRunner().canRun($0) },
          folder: URL = .applicationSupportDirectory.appending(path: "Vistazo/Models"),
-         session: URLSession = .init(configuration: .ephemeral), llama: LlamaEngine = .init()) {
+         session: URLSession = .init(configuration: .ephemeral), engines: [LocalModel.Engine: LocalEngine] = [.llama: .llama, .onnx: .onnx]) {
         self.settings = settings
-        self.offered = offered
+        all = offered
         self.folder = folder
         self.session = session
-        self.llama = llama
+        self.engines = engines
         reload()
     }
 
@@ -37,13 +41,14 @@ final class LocalModels: ObservableObject {
 
     /// Looks at the disk and offers in the menu what is there.
     func reload() {
-        let items = offered.filter { FileManager.default.fileExists(atPath: folder.appending(path: $0.id).path) }
+        let present = all.filter { FileManager.default.fileExists(atPath: folder.appending(path: $0.id).path) }
+        let items = present.filter { !LocalModel.readers.contains($0) }
         let before = settings[.local]
         let added = items.map(\.model).filter { !before.available.contains($0) }
         let state = AppSettings.ProviderState(
             hasKey: !items.isEmpty, available: items.map(\.model),
             enabled: before.enabled.intersection(items.map(\.model.id)).union(added.map(\.id)))
-        installed = Set(items.map(\.id))
+        installed = Set(present.map(\.id))
         if state != before { settings[.local] = state }
     }
 
@@ -54,7 +59,7 @@ final class LocalModels: ObservableObject {
         downloads[item.id] = Task {
             let partial = folder.appending(path: item.id + ".partial")
             do {
-                if item.engine == .llama { try await llama.install() }
+                try await engines[item.engine]?.install()
                 try await fetch(item, into: partial)
                 try FileManager.default.moveItem(at: partial, to: folder.appending(path: item.id))
                 notify("\(item.name) is ready", "checkmark.circle", nil)
@@ -87,8 +92,10 @@ final class LocalModels: ObservableObject {
     }
 
     private func removeUnusedEngine() {
-        let used = offered.contains { $0.engine == .llama && (installed.contains($0.id) || downloads[$0.id] != nil) }
-        if !used, llama.isInstalled { llama.uninstall() }
+        for (kind, engine) in engines where engine.isInstalled {
+            let used = all.contains { $0.engine == kind && (installed.contains($0.id) || downloads[$0.id] != nil) }
+            if !used { engine.uninstall() }
+        }
     }
 
     // MARK: Download
@@ -109,7 +116,7 @@ final class LocalModels: ObservableObject {
 
     private func fetch(_ item: LocalModel, into partial: URL) async throws {
         struct Listing: Decodable { var siblings: [RemoteFile] }
-        var files: [(url: URL, file: RemoteFile)] = []
+        var files: [(url: URL, file: RemoteFile, folder: String)] = []
         for source in item.sources {
             let list = URL(string: "https://huggingface.co/api/models/\(source.repository)/revision/\(source.revision)?blobs=true")!
             let (data, response) = try await session.data(from: list)
@@ -117,7 +124,7 @@ final class LocalModels: ObservableObject {
             let found = try JSONDecoder().decode(Listing.self, from: data).siblings.filter { $0.isNeeded(source) }
             guard !found.isEmpty, found.count == source.files?.count ?? found.count else { throw AIError.badResponse }
             let base = URL(string: "https://huggingface.co/\(source.repository)/resolve/\(source.revision)/")!
-            files += found.map { (base.appending(path: $0.rfilename), $0) }
+            files += found.map { (base.appending(path: $0.rfilename), $0, source.folder) }
         }
         let total = files.reduce(0) { $0 + ($1.file.size ?? 0) }
         guard total > 0 else { throw AIError.badResponse }
@@ -125,7 +132,7 @@ final class LocalModels: ObservableObject {
         try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: true)
 
         var done: Int64 = 0
-        for (url, file) in files {
+        for (url, file, inner) in files {
             let before = done
             let watcher = DownloadWatcher { [weak self] bytes in
                 Task { @MainActor in
@@ -135,7 +142,9 @@ final class LocalModels: ObservableObject {
             }
             let (temporary, response) = try await session.download(from: url, delegate: watcher)
             try Self.check(response)
-            let target = partial.appending(path: file.rfilename)
+            let place = inner.isEmpty ? partial : partial.appending(path: inner)
+            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+            let target = place.appending(path: file.rfilename)
             try FileManager.default.moveItem(at: temporary, to: target)
             if let expected = file.lfs?.sha256 {
                 guard try await Self.sha256(target) == expected else { throw AIError.badDownload }

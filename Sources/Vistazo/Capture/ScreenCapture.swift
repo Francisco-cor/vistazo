@@ -54,6 +54,7 @@ enum ScreenCapture {
     }
 }
 
+/// What macOS brings to read text.
 enum TextRecognition {
     @MainActor private static var preparation: Task<Void, Never>?
 

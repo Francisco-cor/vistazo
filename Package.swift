@@ -7,7 +7,11 @@ let package = Package(
     platforms: [.macOS(.v15)],
     targets: [
         .executableTarget(name: "Vistazo"),
-        .testTarget(name: "VistazoTests", dependencies: ["Vistazo"]),
+        // Reads text with PP-OCRv6, in a program of its own.
+        .executableTarget(name: "vistazo-ocr", dependencies: ["PaddleOCR"]),
+        .target(name: "PaddleOCR", dependencies: ["COnnx"]),
+        .target(name: "COnnx", exclude: ["onnxruntime/LICENSE"]),
+        .testTarget(name: "VistazoTests", dependencies: ["Vistazo", "PaddleOCR"]),
     ],
     swiftLanguageModes: [.v5]
 )

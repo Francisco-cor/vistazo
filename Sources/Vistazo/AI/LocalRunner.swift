@@ -1,3 +1,4 @@
+import CoreGraphics
 import Darwin
 import Foundation
 
@@ -15,10 +16,17 @@ struct LocalStats: Codable, Equatable {
 struct LocalRunner {
     var helper = Bundle.main.bundleURL.appending(path: "Contents/Helpers/vistazo-mlx.app/Contents/MacOS/vistazo-mlx")
     var folder = URL.applicationSupportDirectory.appending(path: "Vistazo/Models")
-    var llama = LlamaEngine()
+    var llama = LocalEngine.llama
+    var onnx = LocalEngine.onnx
+    /// Reads text with PP-OCRv6.
+    var reader = Bundle.main.bundleURL.appending(path: "Contents/Helpers/vistazo-ocr")
 
     func canRun(_ m: LocalModel) -> Bool {
-        m.engine == .llama ? LlamaEngine.isSupported : FileManager.default.isExecutableFile(atPath: helper.path)
+        switch m.engine {
+        case .mlx: FileManager.default.isExecutableFile(atPath: helper.path)
+        case .llama: LocalEngine.isSupported
+        case .onnx: LocalEngine.isSupported && FileManager.default.isExecutableFile(atPath: reader.path)
+        }
     }
 
     /// One model at a time: two would not fit in the memory of a small Mac.
@@ -51,10 +59,11 @@ struct LocalRunner {
                 await Self.turn.take()
                 do {
                     try Task.checkCancellation()
-                    guard let local = LocalModel.catalog.first(where: { $0.id == model.model }), canRun(local) else { throw AIError.noLocalHelper }
+                    guard let local = (LocalModel.catalog + LocalModel.readers).first(where: { $0.id == model.model }), canRun(local) else { throw AIError.noLocalHelper }
                     switch local.engine {
                     case .mlx: try await runMLX(local, messages, image, added) { continuation.yield($0) }
                     case .llama: try await runLlama(local, messages, image, added) { continuation.yield($0) }
+                    case .onnx: throw AIError.noLocalHelper
                     }
                     continuation.finish()
                 } catch { continuation.finish(throwing: error) }
@@ -116,6 +125,44 @@ struct LocalRunner {
         } onCancel: { process.terminate() }
     }
 
+    // MARK: Extracting text
+
+    /// The text of a picture, read by one of `LocalModel.readers`.
+    func read(_ image: CGImage, with model: LocalModel) async throws -> String {
+        guard model.engine == .onnx else {
+            // It understands whole screens as they are, and more pixels only make it slower.
+            guard let picture = ImageFile.attachment(image, maxSide: 2940) else { throw AIError.badImage }
+            var text = ""
+            for try await event in stream(model.model, messages: [ChatMessage(role: .user, text: "")], image: picture) {
+                if case .text(let t) = event { text += t }
+            }
+            return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        try await onnx.install()
+        guard let png = ImageFile.png(image) else { throw AIError.badImage }
+        let picture = URL.temporaryDirectory.appending(path: "Vistazo-" + UUID().uuidString + ".png")
+        try png.write(to: picture)
+        defer { try? FileManager.default.removeItem(at: picture) }
+        let process = Process(), output = Pipe()
+        // Whatever the library does, nothing of the capture can leave the Mac.
+        process.executableURL = URL(filePath: "/usr/bin/sandbox-exec")
+        process.arguments = ["-p", "(version 1)(allow default)(deny network*)", reader.path, onnx.main.path, folder.appending(path: model.id).path, picture.path]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        return try await withTaskCancellationHandler {
+            var answer: [String: String] = [:]
+            for try await line in output.fileHandleForReading.bytes.lines {
+                answer = (try? JSONDecoder().decode([String: String].self, from: Data(line.utf8))) ?? answer
+            }
+            try Task.checkCancellation()
+            if let error = answer["error"] { throw AIError.provider(error) }
+            guard let text = answer["text"] else { throw AIError.localStopped }
+            return text
+        } onCancel: { process.terminate() }
+    }
+
     // MARK: llama.cpp
 
     private func runLlama(_ model: LocalModel, _ messages: [ChatMessage], _ image: ImageAttachment, _ added: AddedImages,
@@ -130,7 +177,7 @@ struct LocalRunner {
         let context = min(8192 + 3072 * added.values.reduce(0) { $0 + $1.count }, 20480)
 
         let process = Process()
-        process.executableURL = llama.server
+        process.executableURL = llama.main
         process.arguments = [
             "-m", files[0].path, "--mmproj", files[1].path, "-ngl", "99", "-c", "\(context)", "-np", "1", "--cache-ram", "0",
             "--reasoning-budget", "0", "--no-webui", "--offline", "--host", "127.0.0.1", "--port", "\(port)",
@@ -187,7 +234,7 @@ struct LocalRunner {
             try await Task.sleep(for: .milliseconds(50))
         }
 
-        let request = try WireFormat.local(model.id, key: key, messages: messages, image: image, added: added, base: base)
+        let request = try LocalModel.readers.contains(model) ? WireFormat.reading(model.id, key: key, image: image, base: base) : WireFormat.local(model.id, key: key, messages: messages, image: image, added: added, base: base)
         let (bytes, response) = try await session.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         var first: Double?, end: WireFormat.Event?, speed = 0.0

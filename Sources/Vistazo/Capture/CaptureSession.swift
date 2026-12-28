@@ -83,7 +83,7 @@ final class CaptureSession {
     private var panels: [(model: EditorModel, panel: OverlayPanel)] = []
     private var extraction: Task<Void, Never>?
     /// The tests change these.
-    var readText: (CGImage) async throws -> String = TextRecognition.read
+    var readText: (CGImage) async throws -> String
     var board = NSPasteboard.general
     /// How long the screen stays frozen while the text is being read.
     var patience = Duration.seconds(3)
@@ -97,6 +97,7 @@ final class CaptureSession {
         self.onAttach = onAttach
         self.onSettings = onSettings
         self.onEnd = onEnd
+        readText = { try await settings.textReader.ready(.shared).read($0) }
         let active = NSScreen.underPointer
         for capture in captures {
             let model = EditorModel(capture: capture)
@@ -141,12 +142,12 @@ final class CaptureSession {
         model.reading = .working
         let read = Task { [readText] in try await readText(image) }
         let board = board
-        extraction = Task { [weak self, patience] in
+        extraction = Task { [weak self, patience, settings] in
             let handOver = Task { [weak self] in
                 try await Task.sleep(for: patience)
                 self?.extraction = nil
                 self?.close()
-                Output.waitForText(read, board: board, screen: screen)
+                Output.waitForText(read, isFirstTime: settings.textReader.ready(.shared) == .vision, board: board, screen: screen)
             }
             // Long enough to be seen.
             async let shown: Void? = try? Task.sleep(for: .milliseconds(500))

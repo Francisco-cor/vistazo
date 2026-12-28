@@ -12,7 +12,8 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 - **⌃⇧⌘4 freezes the screen.** Drag an area, click a window, or press ⌘A for the whole screen.
 - **Draw on top:** pen, highlighter, line, arrow, rectangle, ellipse, pixelate, blur, text and
   numbered marks. Everything can be moved, restyled, deleted and undone.
-- **Accept, Save, Save As, Copy, Extract Text** (on-device OCR), **Share** or open in Preview.
+- **Accept, Save, Save As, Copy, Extract Text** (on-device OCR, with [three to choose from](#extract-text)),
+  **Share** or open in Preview.
 - **Ask AI:** pick a model, write a question and press Return. The capture is attached with your
   drawings, and the answer arrives in a floating window where you can keep asking.
 - **More images in the same conversation:** take another capture from the answer window, choose
@@ -148,6 +149,27 @@ swift test --filter realModels
 | ⇧ while dragging | Square, circle, or a line at 45° |
 | Esc | Close the question, then cancel |
 
+## Extract Text
+
+All of them work on the Mac. Choose one in Settings › Models.
+
+| | Download | Whole screen on an M1 | Good at |
+| --- | --- | --- | --- |
+| Apple Vision | none, it comes with macOS | 0.2 s | Most text. It is the default |
+| [PP-OCRv6](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx) small | 31 MB, and 33 MB for its engine | 3 s | Code, symbols, and tables, which paste in a spreadsheet. It has no “¡” |
+| [MiniCPM-OCR 1.0](https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf) | 1.7 GB, and llama.cpp | 46 s | Code and difficult captures. It knows Chinese and English best |
+
+With seven lines of code, Vision read two without a mistake, PP-OCRv6 all seven, and MiniCPM-OCR six.
+
+PP-OCRv6 runs in a program of its own, without access to the network, with Microsoft's
+[ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.28.3: the official builds from 1.29 on
+send usage data from macOS, so do not update it without checking that. To try all three:
+
+```sh
+VISTAZO_READER=$PWD/build/Vistazo.app/Contents/Helpers/vistazo-ocr VISTAZO_READER_FOLDER=/some/folder \
+swift test --filter realReaders
+```
+
 ## Privacy
 
 - A capture leaves your Mac only when you press Send, and goes straight to the provider you chose.
@@ -183,3 +205,4 @@ grabación de pantalla y pulsar *Dárselo a Vistazo*, porque macOS ya usa ⌃⇧
 ## License
 
 [MIT](LICENSE). Vistazo is not affiliated with KDE, OpenAI, Anthropic, Google, DeepSeek or OpenCode.
+The headers in `Sources/COnnx/onnxruntime` are from Microsoft, with [their own MIT license](Sources/COnnx/onnxruntime/LICENSE).

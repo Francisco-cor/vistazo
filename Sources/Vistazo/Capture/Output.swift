@@ -56,9 +56,9 @@ enum Output {
         Toast.show("Text copied", reading: .done, detail: text, on: screen)
     }
 
-    /// For the first time, when macOS may still be preparing its models.
-    static func waitForText(_ read: Task<String, Error>, board: NSPasteboard, screen: NSScreen) {
-        Toast.show("Reading the text…", reading: .working, detail: String(localized: "The first time, macOS can take a minute to get ready."),
+    /// For the first time, when macOS may still be preparing its models, and for the slower readers.
+    static func waitForText(_ read: Task<String, Error>, isFirstTime: Bool, board: NSPasteboard, screen: NSScreen) {
+        Toast.show("Reading the text…", reading: .working, detail: isFirstTime ? String(localized: "The first time, macOS can take a minute to get ready.") : nil,
                    on: screen, seconds: 180)
         Task {
             do {

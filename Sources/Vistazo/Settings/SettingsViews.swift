@@ -119,6 +119,7 @@ struct ModelsSettings: View {
             } else {
                 LocalSection(settings: settings, local: local)
             }
+            ReaderSection(settings: settings, local: local)
             Section {
                 Picker(selection: $provider) {
                     let connected = Self.cloud.filter { settings[$0].hasKey }
@@ -302,7 +303,7 @@ struct LocalSection: View {
             }
         } label: {
             Link(item.name, destination: item.page)
-            let about = Text(verbatim: "\(item.size) · \(item.engine == .mlx ? "MLX" : "GGUF")")
+            let about = Text(verbatim: "\(item.size) · \(item.engine.name)")
             if item.isImpossible {
                 about + Text(verbatim: " · ") + Text("Does not fit in this Mac")
             } else if item.isTooBig {
@@ -312,6 +313,60 @@ struct LocalSection: View {
             } else {
                 about
             }
+        }
+    }
+}
+
+/// Which one extracts the text of the captures.
+struct ReaderSection: View {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var local: LocalModels
+
+    var body: some View {
+        Section {
+            ForEach(TextReader.allCases.filter { $0.model.map(local.readers.contains) ?? true }, content: row)
+        } header: { Text("Extract Text") } footer: {
+            SettingFooter("All of them read on this Mac, and nothing leaves it.")
+        }
+    }
+
+    private func row(_ reader: TextReader) -> some View {
+        let isChosen = settings.textReader.ready(local) == reader
+        let isReady = reader.ready(local) == reader
+        return LabeledContent {
+            if let item = reader.model {
+                if let done = local.progress[item.id] {
+                    ProgressView(value: done).frame(width: 90)
+                    Button("Cancel") { local.cancel(item) }
+                } else if isReady {
+                    Button("Delete", systemImage: "trash", role: .destructive) { local.delete(item) }.labelStyle(.iconOnly)
+                } else {
+                    // Whoever downloads it wants to use it, and it will be as soon as it is ready.
+                    Button("Download") { settings.textReader = reader; local.download(item) }
+                }
+            }
+        } label: {
+            Button { settings.textReader = reader } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: isChosen ? "checkmark.circle.fill" : "circle").font(.title3)
+                        .foregroundStyle(isChosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: reader.name)
+                        Group {
+                            switch reader {
+                            case .vision: Text("Comes with macOS. The fastest, and good for most text.")
+                            case .paddle: Text("Better with code, symbols and tables, but it does not know “¡”. \(reader.model!.size) and a 33 MB engine.")
+                            case .miniCPM: Text("The most careful, but takes from 3 seconds to almost a minute. \(reader.model!.size).")
+                            }
+                        }
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(!isReady)
+            .accessibilityAddTraits(isChosen ? .isSelected : [])
         }
     }
 }

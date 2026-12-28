@@ -2,13 +2,24 @@ import Foundation
 
 /// A model that can be downloaded and run on this Mac.
 struct LocalModel: Identifiable, Equatable {
-    enum Engine { case mlx, llama }
+    enum Engine: CaseIterable {
+        case mlx, llama, onnx
+        var name: String {
+            switch self {
+            case .mlx: "MLX"
+            case .llama: "GGUF"
+            case .onnx: "ONNX"
+            }
+        }
+    }
     struct Source: Equatable {
         var repository: String
         /// The exact commit, so that what was tested is what gets downloaded.
         var revision: String
         /// Nil takes the weights, the configuration and the tokenizer.
         var files: [String]?
+        /// Where they go inside the folder of the model, when two sources have files with the same name.
+        var folder = ""
     }
 
     /// Name of its folder. It must not change once published.
@@ -32,7 +43,19 @@ struct LocalModel: Identifiable, Equatable {
     var page: URL { URL(string: "https://huggingface.co/\(sources[0].repository)")! }
     var size: String { bytes.formatted(.byteCount(style: .file)) }
 
-    /// To offer a new model, add it here and run the `realModels` test (see the README). It has to
+    /// These only read the text of a capture; see `TextReader`.
+    static let readers = [
+        LocalModel(id: "PP-OCRv6-small", name: "PP-OCRv6", engine: .onnx, bytes: 31_340_000, sources: [
+            .init(repository: "PaddlePaddle/PP-OCRv6_small_det_onnx", revision: "28fe5895c24fd108c19eb3e8479f4ab385fbfc62", files: ["inference.onnx"], folder: "find"),
+            .init(repository: "PaddlePaddle/PP-OCRv6_small_rec_onnx", revision: "b8f84f0b80c529de40b4fbb3544b84fa7233a513", files: ["inference.onnx", "inference.yml"], folder: "read"),
+        ]),
+        LocalModel(id: "MiniCPM-OCR-1.0-GGUF", name: "MiniCPM-OCR 1.0", engine: .llama, bytes: 1_713_000_000, sources: [
+            .init(repository: "openbmb/MiniCPM-OCR-1.0-gguf", revision: "0133ad8db635210441a55dcf421e25bfb9915142",
+                  files: ["MiniCPM-OCR-1_0-Q8_0.gguf", "mmproj-model-f16-4x.gguf"]),
+        ]),
+    ]
+
+    /// To offer a new model to ask, add it to `catalog` and run the `realModels` test (see the README). It has to
     /// see images. For GGUF, list the weights first and then the `mmproj` file.
     static let catalog = [
         LocalModel(id: "LFM3-VL-2B-MLX-4bit", name: "LFM3-VL 2B", engine: .mlx, bytes: 1_609_000_000, sources: [

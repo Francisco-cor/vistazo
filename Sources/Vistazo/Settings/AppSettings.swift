@@ -41,6 +41,8 @@ final class AppSettings: ObservableObject {
     @Published var historyDays: Int { didSet { store(historyDays, "historyDays") } }
     /// Whether the question box is open; it stays as the user left it in every capture.
     @Published var showsAsk: Bool { didSet { store(showsAsk, "showsAsk") } }
+    /// What the user chose to extract text with; `ready` says whether it can be used yet.
+    @Published var textReader: TextReader { didSet { store(textReader, "textReader") } }
     @Published var modelID: String { didSet { store(modelID, "modelID") } }
     @Published private var states: [String: ProviderState] { didSet { store(states, "providers") } }
 
@@ -57,6 +59,7 @@ final class AppSettings: ObservableObject {
         keepHistory = load("keepHistory", true)
         historyDays = load("historyDays", 0)
         showsAsk = load("showsAsk", false)
+        textReader = load("textReader", .vision)
         modelID = load("modelID", "")
         states = load("providers", [:])
         // Early versions suggested one Go model and hid those that do not see images.

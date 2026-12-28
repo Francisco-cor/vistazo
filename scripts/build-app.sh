@@ -17,17 +17,17 @@ for a in "$@"; do
   esac
 done
 swift build "${FLAGS[@]}"
-BIN="$(swift build "${FLAGS[@]}" --show-bin-path)/Vistazo"
+BIN="$(swift build "${FLAGS[@]}" --show-bin-path)"
 
 APP=build/Vistazo.app
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$BIN" "$APP/Contents/MacOS/"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
+cp "$BIN/Vistazo" "$APP/Contents/MacOS/"
+cp "$BIN/vistazo-ocr" "$APP/Contents/Helpers/"
 cp Resources/Info.plist "$APP/Contents/"
 cp -R Resources/en.lproj Resources/es.lproj "$APP/Contents/Resources/"
 
 if [[ $LOCAL == 1 ]]; then
-  mkdir -p "$APP/Contents/Helpers"
   scripts/build-local.sh "$PWD/$APP/Contents/Helpers"
 fi
 
@@ -43,6 +43,8 @@ fi
 if [[ $LOCAL == 1 ]]; then
   codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$APP/Contents/Helpers/vistazo-mlx.app"
 fi
+# It opens ONNX Runtime, which Vistazo downloads and is not signed by the same developer.
+codesign --force --options runtime --entitlements Resources/vistazo-ocr.entitlements --sign "${SIGN_IDENTITY:--}" "$APP/Contents/Helpers/vistazo-ocr"
 codesign --force --options runtime --sign "${SIGN_IDENTITY:--}" "$APP"
 codesign --verify --strict --deep "$APP"
 echo "Built $APP"

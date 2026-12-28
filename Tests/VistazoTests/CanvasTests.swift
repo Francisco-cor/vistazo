@@ -443,9 +443,10 @@ import Testing
         settings[.chatgpt].hasKey = false
         try await shoot(ModelsSettings(settings: settings, provider: .chatgpt).frame(width: 580, height: 500), folder, "9-chatgpt")
         try await shoot(ModelsSettings(settings: settings, provider: .opencodeGo).frame(width: 580, height: 500), folder, "9-opencode")
-        let local = LocalModels(settings: settings, offered: LocalModel.catalog, folder: URL.temporaryDirectory.appending(path: "none"))
+        let local = LocalModels(settings: settings, offered: LocalModel.catalog + LocalModel.readers, folder: URL.temporaryDirectory.appending(path: "none"), engines: [:])
         try await shoot(Form { LocalSection(settings: settings, local: local) }.formStyle(.grouped).frame(width: 580, height: 300), folder, "9-local")
         try await shoot(Form { LocalSection(settings: settings, local: local, showsMore: true) }.formStyle(.grouped).frame(width: 580, height: 1150), folder, "9-local-more")
+        try await shoot(Form { ReaderSection(settings: settings, local: local) }.formStyle(.grouped).frame(width: 580, height: 300), folder, "9-readers")
         try await shoot(HistorySettings(settings: settings, history: store) {}.frame(width: 580, height: 500), folder, "8-history-settings")
     }
 

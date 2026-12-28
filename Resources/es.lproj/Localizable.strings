@@ -44,6 +44,10 @@
 "Reading…" = "Leyendo…";
 "Copied" = "Copiado";
 "No text" = "Sin texto";
+"All of them read on this Mac, and nothing leaves it." = "Todos leen en este Mac y nada sale de él.";
+"Comes with macOS. The fastest, and good for most text." = "Viene con macOS. El más rápido, y bueno para casi todo.";
+"Better with code, symbols and tables, but it does not know “¡”. %@ and a 33 MB engine." = "Mejor con código, símbolos y tablas, pero no conoce el «¡». %@ y un motor de 33 MB.";
+"The most careful, but takes from 3 seconds to almost a minute. %@." = "El más minucioso, pero tarda de 3 segundos a casi un minuto. %@.";
 "No text found" = "No se encontró texto";
 "Text copied" = "Texto copiado";
 "The image could not be prepared." = "No se pudo preparar la imagen.";

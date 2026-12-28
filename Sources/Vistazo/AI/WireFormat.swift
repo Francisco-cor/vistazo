@@ -233,6 +233,21 @@ enum WireFormat {
         return r
     }
 
+    /// The words that MiniCPM-OCR learned for text. Any other instruction makes it worse, and so does
+    /// forbidding it to repeat, because the text of a capture may repeat.
+    static func reading(_ model: String, key: String, image: ImageAttachment, base: URL) throws -> URLRequest {
+        var r = URLRequest(url: base.appending(path: "v1/chat/completions"))
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        let content: [JSON] = [["type": "image_url", "image_url": ["url": dataURL(image)]], ["type": "text", "text": "Text Recognition:"]]
+        r.httpBody = try JSONSerialization.data(withJSONObject: [
+            "model": model, "stream": true, "max_tokens": 4096, "temperature": 0,
+            "chat_template_kwargs": ["enable_thinking": false], "messages": [["role": "user", "content": content]],
+        ] as JSON)
+        return r
+    }
+
     /// Tokens per second, which llama.cpp adds to the end of the answer.
     static func llamaSpeed(_ line: String) -> Double? {
         guard line.hasPrefix("data:"), line.contains("\"timings\""),
