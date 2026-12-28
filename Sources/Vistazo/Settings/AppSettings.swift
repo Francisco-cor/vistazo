@@ -62,9 +62,11 @@ final class AppSettings: ObservableObject {
         textReader = load("textReader", .vision)
         modelID = load("modelID", "")
         states = load("providers", [:])
-        // Once: earlier versions listed old and free models, and had others switched on.
-        if load("modelDefaults", 0) < 1 {
-            if var claude = states[Provider.anthropic.rawValue] {
+        // Once each: earlier versions listed old and free models, and had others switched on (1), and
+        // some that do not see images (2).
+        let version = load("modelDefaults", 0)
+        if version < 2 {
+            if version < 1, var claude = states[Provider.anthropic.rawValue] {
                 claude.available.removeAll { WireFormat.isOldClaude($0.model) }
                 claude.available += Provider.anthropic.suggestedModels.filter { !claude.available.contains($0) }
                 claude.enabled = Provider.anthropic.defaultModels
@@ -73,10 +75,12 @@ final class AppSettings: ObservableObject {
             if let go = states[Provider.opencodeGo.rawValue] {
                 states[Provider.opencodeGo.rawValue] = nil
                 self[.opencodeGo].hasKey = go.hasKey
+                let kept = go.enabled.intersection(self[.opencodeGo].available.map(\.id))
+                if version == 1, !kept.isEmpty { self[.opencodeGo].enabled = kept }
             }
             // Neither runs `didSet` inside `init`.
             store(states, "providers")
-            store(1, "modelDefaults")
+            store(2, "modelDefaults")
         }
     }
 

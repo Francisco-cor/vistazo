@@ -63,18 +63,16 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
     var defaultModels: Set<String> {
         let ids = self != .opencodeGo ? suggestedModels.map(\.model) : [
             // The ones that OpenCode puts first in its page.
-            "step-5", "kimi-k3.1-pro", "glm-5.3", "kimi-k3.2-flash", "claude-haiku-5-5", "gpt-6-luna",
+            "step-5", "kimi-k3.1-pro", "kimi-k3.2-flash", "claude-haiku-5-5", "gpt-6-luna",
             "subq-savant-1.5", "deepseek-v4.1-flash", "hy4-flash",
         ]
         return Set(ids.map { "\(rawValue)/\($0)" })
     }
 
-    /// The paid models that https://opencode.ai/go announced on 27 December 2026. "Refresh list" brings
+    /// The paid models that see images, of those that https://opencode.ai/go announced on 27 December 2026. "Refresh list" brings
     /// the current ones.
     private static let goModels: [AIModel] = [
         .init(provider: .opencodeGo, model: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash 1214"),
-        .init(provider: .opencodeGo, model: "deepseek-v4-pro", name: "DeepSeek V4 Pro", textOnly: true),
-        .init(provider: .opencodeGo, model: "glm-5.3", name: "GLM-5.3", textOnly: true),
         .init(provider: .opencodeGo, model: "grok-4.7", name: "Grok 4.7"),
         .init(provider: .opencodeGo, model: "glm-5.3-flash", name: "GLM-5.3-Flash"),
         .init(provider: .opencodeGo, model: "gpt-5.6-luna", name: "GPT-5.6 Luna"),
@@ -99,7 +97,6 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         .init(provider: .opencodeGo, model: "minimax-m4", name: "MiniMax M4"),
         .init(provider: .opencodeGo, model: "muse-ember-1.1", name: "Muse Ember 1.1"),
         .init(provider: .opencodeGo, model: "deepseek-v4.1-flash-fast", name: "DeepSeek V4.1 Flash 1214 Fast"),
-        .init(provider: .opencodeGo, model: "glm-5.3-fast", name: "GLM-5.3 Fast", textOnly: true),
         .init(provider: .opencodeGo, model: "kimi-k3.1-pro-fast", name: "Kimi K3.1 Pro Fast"),
         .init(provider: .opencodeGo, model: "kimi-k3.2-flash", name: "Kimi K3.2 Flash"),
         .init(provider: .opencodeGo, model: "subq-savant-1.4", name: "SubQ Savant 1.4"),
@@ -111,10 +108,7 @@ struct AIModel: Codable, Hashable, Identifiable {
     var provider: Provider
     var model: String
     var name: String
-    /// It does not see images, so it gets the text that macOS recognises in the capture.
-    var textOnly: Bool?
     var id: String { "\(provider.rawValue)/\(model)" }
-    var menuName: String { textOnly == true ? String(localized: "\(name) (text only)") : name }
 }
 
 struct ImageAttachment: Equatable {

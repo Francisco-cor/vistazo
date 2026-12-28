@@ -120,8 +120,6 @@
 "In the cloud" = "En la nube";
 
 /* OpenCode Go */
-"%@ (text only)" = "%@ (solo texto)";
-"Does not see the image, only the text macOS recognises in it" = "No ve la imagen, solo el texto que macOS reconoce en ella";
 
 /* Models on this Mac */
 "Get more" = "Obtener más";

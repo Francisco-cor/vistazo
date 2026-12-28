@@ -23,9 +23,8 @@ enum WireFormat {
         return messages.enumerated().map { i, m in (i == first ? [image].compactMap { $0 } : []) + (added[m.id] ?? []) }
     }
 
-    /// `recognized` replaces the pictures with their text, by question.
     static func chat(_ model: AIModel, key: String, messages: [ChatMessage], image: ImageAttachment?, added: AddedImages = [:],
-                     conversation: UUID = UUID(), recognized: [UUID: String]? = nil, base: URL? = nil) throws -> URLRequest {
+                     conversation: UUID = UUID(), base: URL? = nil) throws -> URLRequest {
         let base = base ?? model.provider.baseURL
         let pictures = pictures(messages, image, added)
         let body: JSON
@@ -47,7 +46,7 @@ enum WireFormat {
             path = model.provider == .deepseek ? "chat/completions" : "openai/v1/chat/completions"
             body = [
                 "model": model.model, "stream": true,
-                "messages": completionMessages(messages, pictures, recognized: recognized),
+                "messages": completionMessages(messages, pictures),
             ]
         case .local: throw AIError.noLocalHelper
         case .anthropic:
@@ -206,19 +205,9 @@ enum WireFormat {
     /// The format of Chat Completions, which several providers and llama.cpp share.
     private static func dataURL(_ p: ImageAttachment) -> String { "data:\(p.mimeType);base64,\(p.data.base64EncodedString())" }
 
-    private static func completionMessages(_ messages: [ChatMessage], _ pictures: [[ImageAttachment]], recognized: [UUID: String]? = nil) -> [JSON] {
+    private static func completionMessages(_ messages: [ChatMessage], _ pictures: [[ImageAttachment]]) -> [JSON] {
         [["role": "system", "content": instructions(pictures)]] + messages.enumerated().map { i, m -> JSON in
             guard !pictures[i].isEmpty else { return ["role": m.role.rawValue, "content": m.text] }
-            if let recognized {
-                return ["role": "user", "content": """
-                    You cannot see the capture. This is the text recognised in it, without its layout or drawings:
-                    <capture>
-                    \(recognized[m.id] ?? "")
-                    </capture>
-
-                    \(m.text)
-                    """]
-            }
             let images: [JSON] = pictures[i].map { ["type": "image_url", "image_url": ["url": dataURL($0)]] }
             return ["role": "user", "content": images + [["type": "text", "text": m.text]]]
         }
@@ -314,8 +303,8 @@ enum WireFormat {
                 // The free ones only work from OpenCode, and train with what they are sent.
                 let input = ((m["cost"] as? JSON)?["text"] as? JSON)?["input"] as? JSON
                 if (input?["price"] as? Double) == 0 || (m["go"] as? JSON)?["training"] as? Bool == true { return nil }
-                let sees = ((m["modalities"] as? JSON)?["input"] as? [String] ?? []).contains { $0.hasPrefix("image") }
-                return AIModel(provider: .opencodeGo, model: id, name: m["name"] as? String ?? id, textOnly: sees ? nil : true)
+                guard ((m["modalities"] as? JSON)?["input"] as? [String] ?? []).contains(where: { $0.hasPrefix("image") }) else { return nil }
+                return AIModel(provider: .opencodeGo, model: id, name: m["name"] as? String ?? id)
             }
         case .anthropic:
             guard let list = json["data"] as? [JSON] else { throw AIError.badResponse }
@@ -364,20 +353,7 @@ struct AIClient {
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    var recognized: [UUID: String]?
-                    if model.textOnly == true {
-                        var texts: [UUID: String] = [:]
-                        for (m, pictures) in zip(messages, WireFormat.pictures(messages, image, added)) where !pictures.isEmpty {
-                            var read: [String] = []
-                            for p in pictures {
-                                guard let picture = ImageFile.load(p.data) else { throw AIError.badImage }
-                                read.append(try await TextRecognition.read(picture))
-                            }
-                            texts[m.id] = read.joined(separator: "\n</capture>\n<capture>\n")
-                        }
-                        recognized = texts
-                    }
-                    let request = try WireFormat.chat(model, key: key, messages: messages, image: image, added: added, conversation: conversation, recognized: recognized, base: base)
+                    let request = try WireFormat.chat(model, key: key, messages: messages, image: image, added: added, conversation: conversation, base: base)
                     let (bytes, response) = try await session.bytes(for: request)
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200..<300).contains(status) else {

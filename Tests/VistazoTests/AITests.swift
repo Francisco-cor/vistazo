@@ -66,14 +66,6 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
         #expect(found == [["QQ=="], [], ["Qg==", "Qw=="]])
     }
 
-    @Test func textOnlyModelsGetTheRecognizedText() throws {
-        let question = ChatMessage(role: .user, text: "Total?")
-        let r = try WireFormat.chat(model(.opencodeGo), key: "KEY", messages: [question],
-                                    image: ImageAttachment(mimeType: "image/png", data: Data("x".utf8)), recognized: [question.id: "Total 564,22"])
-        let body = String(decoding: try #require(r.httpBody), as: UTF8.self)
-        #expect(body.contains("Total 564,22") && body.contains("Total?") && !body.contains("image_url"))
-    }
-
     @Test func anthropic() throws {
         let (r, b) = try body(.anthropic)
         #expect(r.url?.absoluteString == "https://api.anthropic.com/v1/messages")
@@ -162,10 +154,11 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
     @Test func openCodeGo() throws {
         let json = #"{"data":[{"id":"kimi","name":"Kimi","type":"chat","modalities":{"input":["text","image/png"]}},{"id":"glm","name":"GLM","type":"chat","modalities":{"input":["text"]}},{"id":"jev","name":"Jev","type":"decision","modalities":{"input":["text","image/png"]}}]}"#
         let models = try WireFormat.parseModels(.opencodeGo, data: Data(json.utf8))
-        #expect(models.map(\.name) == ["Kimi", "GLM"] && models.map(\.textOnly) == [nil, true])
+        // Neither the ones that only read text nor the ones that only decide.
+        #expect(models.map(\.name) == ["Kimi"])
     }
     @Test func freeGoModelsAndOldClaudesAreLeftOut() throws {
-        let go = #"{"data":[{"id":"free","type":"chat","cost":{"text":{"input":{"price":0}}},"go":{"training":true}},{"id":"paid","type":"chat","cost":{"text":{"input":{"price":0.07}}},"go":{"training":false}}]}"#
+        let go = #"{"data":[{"id":"free","type":"chat","modalities":{"input":["text","image/png"]},"cost":{"text":{"input":{"price":0}}},"go":{"training":true}},{"id":"paid","type":"chat","modalities":{"input":["text","image/png"]},"cost":{"text":{"input":{"price":0.07}}},"go":{"training":false}}]}"#
         #expect(try WireFormat.parseModels(.opencodeGo, data: Data(go.utf8)).map(\.model) == ["paid"])
         let old = ["claude-opus-4-8", "claude-opus-4-7", "claude-sonnet-4-6", "claude-opus-4-6", "claude-opus-4-5-20251101", "claude-haiku-4-5-20251001", "claude-3-haiku"]
         let new = ["claude-fable-5-2", "claude-opus-5-6", "claude-opus-5", "claude-haiku-5-5", "claude-opus-5-4"]
@@ -175,9 +168,8 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
     @MainActor @Test func startsWithTheChosenModels() {
         let settings = AppSettings(defaults: UserDefaults(suiteName: "VistazoTests-\(UUID().uuidString)")!)
         let go = settings[.opencodeGo]
-        #expect(go.available.count == 32 && Set(go.available.map(\.id)).count == 32)
-        #expect(go.available.filter { $0.textOnly == true }.count == 3)
-        #expect(go.enabled.count == 9 && go.enabled.isSubset(of: go.available.map(\.id)))
+        #expect(go.available.count == 29 && Set(go.available.map(\.id)).count == 29)
+        #expect(go.enabled.count == 8 && go.enabled.isSubset(of: go.available.map(\.id)))
         #expect(settings[.anthropic].enabled == Set(["fable-5-2", "opus-5-6", "sonnet-5-6", "haiku-5-5"].map { "anthropic/claude-" + $0 }))
     }
     @Test func onlyTheSelectionIsShown() {
@@ -198,13 +190,21 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
         let new = AppSettings(defaults: defaults)
         #expect(new[.anthropic].available.map(\.model) == ["claude-opus-5-5"] + Provider.anthropic.suggestedModels.map(\.model))
         #expect(new.models(.anthropic).count == 4)
-        #expect(new[.opencodeGo].available.count == 32 && new.models(.opencodeGo).count == 9)
+        #expect(new[.opencodeGo].available.count == 29 && new.models(.opencodeGo).count == 8)
         #expect(!new[.google].hasKey)
         // From then on, the user decides.
         new[.anthropic].enabled = ["anthropic/claude-opus-5-5"]
         new[.opencodeGo].enabled = ["opencode-go/hy4"]
         let later = AppSettings(defaults: defaults)
         #expect(later.models(.anthropic).map(\.model) == ["claude-opus-5-5"] && later.models(.opencodeGo).map(\.model) == ["hy4"])
+        // The version before this one had GLM-5.3 on; the other choices stay.
+        later[.opencodeGo].available.append(model(.opencodeGo, "glm-5.3"))
+        later[.opencodeGo].enabled = ["opencode-go/hy4", "opencode-go/glm-5.3"]
+        later[.anthropic].enabled = ["anthropic/claude-opus-5-5"]
+        defaults.set(try! JSONEncoder().encode(1), forKey: "modelDefaults")
+        let last = AppSettings(defaults: defaults)
+        #expect(last[.opencodeGo].available.count == 29 && last[.opencodeGo].enabled == ["opencode-go/hy4"])
+        #expect(last[.anthropic].enabled == ["anthropic/claude-opus-5-5"])
     }
     @Test func aWithheldKeyIsNotAMissingKey() {
         #expect(Keychain.problem(errSecSuccess, .opencodeGo, replaced: false) == nil)
