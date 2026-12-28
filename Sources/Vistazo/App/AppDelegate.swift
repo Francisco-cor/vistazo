@@ -16,6 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var settingsWindow: NSWindow?
     private var historyWindow: NSWindow?
     private var chats: [NSWindow] = []
+    /// The conversation started from the menu, until something is asked in it.
+    private weak var blank: ChatSession?
+    private var titles: Set<AnyCancellable> = []
     private var watcher: AnyCancellable?
     private var pruneTimer: Timer?
 
@@ -70,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         switch command {
         case .capture: start()
         case .captureAndAsk: start(asking: true)
+        case .newConversation: converse()
         case .captureScreen: start(wholeScreen: true)
         case .captureLater:
             Task {
@@ -146,9 +150,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     /// Opens a conversation of the history to go on with it.
     private func resume(_ c: Conversation) {
-        if let open = chats.first(where: { $0.identifier?.rawValue == c.id.uuidString }) { return open.makeKeyAndOrderFront(nil) }
-        let window = chatWindow(pool.session(for: c), title: c.title)
-        // Below the menu it was chosen from.
+        if let open = openChat(c.id) { return open.makeKeyAndOrderFront(nil) }
+        showBelowMenu(chatWindow(pool.session(for: c), title: c.title))
+    }
+
+    /// A conversation without a capture. Pictures can be added to it, as to any other.
+    private func converse() {
+        if let blank, blank.conversation.messages.isEmpty, let open = openChat(blank.conversation.id) { return open.makeKeyAndOrderFront(nil) }
+        let session = pool.new(capture: nil)
+        blank = session
+        let window = chatWindow(session, title: String(localized: "New Conversation"))
+        session.$conversation.map(\.title).first { !$0.isEmpty }.sink { [weak window] in window?.title = $0 }.store(in: &titles)
+        showBelowMenu(window)
+    }
+
+    private func openChat(_ id: UUID) -> NSWindow? { chats.first { $0.identifier?.rawValue == id.uuidString } }
+
+    /// Below the menu it was chosen from.
+    private func showBelowMenu(_ window: NSWindow) {
         if let area = NSScreen.underPointer?.visibleFrame {
             var frame = window.frame
             frame.origin = CGPoint(x: NSEvent.mouseLocation.x - frame.width / 2, y: area.maxY - frame.height)

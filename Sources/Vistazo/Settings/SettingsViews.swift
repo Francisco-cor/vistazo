@@ -30,7 +30,7 @@ struct GeneralSettings: View {
                 LabeledContent {
                     HStack {
                         ShortcutRecorder(shortcut: $settings.shortcut, setRecording: setRecording)
-                        if settings.shortcut != .standard { Button("Use ⌃⇧⌘4") { settings.shortcut = .standard } }
+                        if settings.shortcut != .standard { Button("Use ⇧⌘2") { settings.shortcut = .standard } }
                     }
                 } label: { SettingLabel("Shortcut", "keyboard", .gray) }
                 if conflict {
@@ -38,12 +38,7 @@ struct GeneralSettings: View {
                         Label("macOS already uses this shortcut, so Vistazo will not receive it.", systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.orange).font(.callout)
                         Spacer()
-                        if settings.shortcut == .standard {
-                            Button("Give it to Vistazo") { SystemShortcuts.setCopyArea(enabled: false); check() }
-                                .help("Turns off “Copy picture of selected area to the clipboard” in the macOS keyboard settings.")
-                        } else {
-                            Button("Keyboard Settings…", action: SystemShortcuts.openKeyboardSettings)
-                        }
+                        Button("Keyboard Settings…", action: SystemShortcuts.openKeyboardSettings)
                     }
                 }
                 Toggle(isOn: $loginItem) { SettingLabel("Open at login", "power", .green) }.onChange(of: loginItem) { _, on in setLogin(on) }

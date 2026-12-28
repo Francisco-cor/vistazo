@@ -7,8 +7,8 @@ struct Shortcut: Codable, Equatable {
     var modifiers: UInt32
     var key: String
 
-    /// ⌃⇧⌘4
-    static let standard = Shortcut(keyCode: UInt32(kVK_ANSI_4), modifiers: UInt32(cmdKey | controlKey | shiftKey), key: "4")
+    /// ⇧⌘2: macOS captures with ⇧⌘3 to ⇧⌘6, and leaves this one free.
+    static let standard = Shortcut(keyCode: UInt32(kVK_ANSI_2), modifiers: UInt32(cmdKey | shiftKey), key: "2")
 
     var label: String {
         let symbols: [(Int, String)] = [(controlKey, "⌃"), (optionKey, "⌥"), (shiftKey, "⇧"), (cmdKey, "⌘")]

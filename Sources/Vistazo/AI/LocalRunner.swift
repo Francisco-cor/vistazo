@@ -53,7 +53,7 @@ struct LocalRunner {
         var done: Stats?
     }
 
-    func stream(_ model: AIModel, messages: [ChatMessage], image: ImageAttachment, added: AddedImages = [:]) -> AsyncThrowingStream<WireFormat.Event, Error> {
+    func stream(_ model: AIModel, messages: [ChatMessage], image: ImageAttachment?, added: AddedImages = [:]) -> AsyncThrowingStream<WireFormat.Event, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 await Self.turn.take()
@@ -73,18 +73,19 @@ struct LocalRunner {
         }
     }
 
-    private func runMLX(_ model: LocalModel, _ messages: [ChatMessage], _ image: ImageAttachment, _ added: AddedImages,
+    private func runMLX(_ model: LocalModel, _ messages: [ChatMessage], _ image: ImageAttachment?, _ added: AddedImages,
                      _ yield: (WireFormat.Event) -> Void) async throws {
         let start = Date.now
         let pictures = URL.temporaryDirectory.appending(path: "Vistazo-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: pictures) }
-        let paths = try WireFormat.pictures(messages, image, added).map { try $0.map { p in
+        let attached = WireFormat.pictures(messages, image, added)
+        let paths = try attached.map { try $0.map { p in
             let file = pictures.appending(path: UUID().uuidString + (p.mimeType == "image/png" ? ".png" : ".jpg"))
             try p.data.write(to: file)
             return file.path
         } }
-        let question = Question(model: folder.appending(path: model.id).path, instructions: WireFormat.instructions,
+        let question = Question(model: folder.appending(path: model.id).path, instructions: WireFormat.instructions(attached),
                                 messages: zip(messages, paths).map { .init(role: $0.role.rawValue, text: $0.text, images: $1) })
 
         let process = Process(), input = Pipe(), output = Pipe()
@@ -165,7 +166,7 @@ struct LocalRunner {
 
     // MARK: llama.cpp
 
-    private func runLlama(_ model: LocalModel, _ messages: [ChatMessage], _ image: ImageAttachment, _ added: AddedImages,
+    private func runLlama(_ model: LocalModel, _ messages: [ChatMessage], _ image: ImageAttachment?, _ added: AddedImages,
                           _ yield: (WireFormat.Event) -> Void) async throws {
         let start = Date.now
         let files = model.sources.flatMap { $0.files ?? [] }.map { folder.appending(path: model.id).appending(path: $0) }
@@ -219,7 +220,7 @@ struct LocalRunner {
     }
 
     private func ask(_ port: UInt16, _ key: String, _ process: Process, _ model: LocalModel, _ weights: URL, _ messages: [ChatMessage],
-                     _ image: ImageAttachment, _ added: AddedImages, _ start: Date, _ yield: (WireFormat.Event) -> Void) async throws {
+                     _ image: ImageAttachment?, _ added: AddedImages, _ start: Date, _ yield: (WireFormat.Event) -> Void) async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.connectionProxyDictionary = [:]
         configuration.timeoutIntervalForRequest = 300
@@ -234,7 +235,11 @@ struct LocalRunner {
             try await Task.sleep(for: .milliseconds(50))
         }
 
-        let request = try LocalModel.readers.contains(model) ? WireFormat.reading(model.id, key: key, image: image, base: base) : WireFormat.local(model.id, key: key, messages: messages, image: image, added: added, base: base)
+        let request = if let image, LocalModel.readers.contains(model) {
+            try WireFormat.reading(model.id, key: key, image: image, base: base)
+        } else {
+            try WireFormat.local(model.id, key: key, messages: messages, image: image, added: added, base: base)
+        }
         let (bytes, response) = try await session.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         var first: Double?, end: WireFormat.Event?, speed = 0.0

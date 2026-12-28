@@ -57,6 +57,10 @@
 "Thinking…" = "Pensando…";
 "Retry" = "Reintentar";
 "Connect a provider to keep asking." = "Añade una clave de API para seguir preguntando.";
+"What do you want to know?" = "¿Qué quieres saber?";
+"Write your question. Images are optional." = "Escribe tu pregunta. Las imágenes son opcionales.";
+"Write your question…" = "Escribe tu pregunta…";
+"New Conversation" = "Nueva conversación";
 "Ask something else…" = "Pregunta algo más…";
 "Stop" = "Detener";
 "Copy answer" = "Copiar respuesta";
@@ -151,7 +155,7 @@
 "Delete" = "Eliminar";
 "Search questions and answers" = "Buscar en preguntas y respuestas";
 "No questions yet" = "Aún no hay preguntas";
-"Take a capture and press Ask AI. Your questions will be kept here." = "Haz una captura y pulsa Preguntar a la IA. Tus preguntas se guardarán aquí.";
+"Take a capture and press Ask AI, or start a conversation from the menu bar. Your questions will be kept here." = "Haz una captura y pulsa Preguntar a la IA, o empieza una conversación desde la barra de menús. Tus preguntas se guardarán aquí.";
 "Choose a conversation" = "Elige una conversación";
 "Delete %lld conversations?" = "¿Eliminar %lld conversaciones?";
 "The captures and answers are erased from this Mac. This cannot be undone." = "Las capturas y las respuestas se borran de este Mac. No se puede deshacer.";
@@ -164,10 +168,8 @@
 "Allow…" = "Permitir…";
 "macOS needs your permission before any app can capture the screen. Reopen Vistazo after allowing it." = "macOS necesita tu permiso para que una app pueda capturar la pantalla. Vuelve a abrir Vistazo después de permitirlo.";
 "Shortcut" = "Atajo";
-"Use ⌃⇧⌘4" = "Usar ⌃⇧⌘4";
+"Use ⇧⌘2" = "Usar ⇧⌘2";
 "macOS already uses this shortcut, so Vistazo will not receive it." = "macOS ya usa este atajo, así que Vistazo no lo recibirá.";
-"Give it to Vistazo" = "Dárselo a Vistazo";
-"Turns off “Copy picture of selected area to the clipboard” in the macOS keyboard settings." = "Desactiva «Copiar imagen del área seleccionada al portapapeles» en los ajustes de teclado de macOS.";
 "Keyboard Settings…" = "Ajustes de teclado…";
 "Press the keys…" = "Pulsa las teclas…";
 "Open at login" = "Abrir al iniciar sesión";

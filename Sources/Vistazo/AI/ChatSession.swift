@@ -1,6 +1,6 @@
 import AppKit
 
-/// A live conversation about one capture. The chat panel and the history window share it.
+/// A live conversation, usually about a capture. The chat panel and the history window share it.
 @MainActor
 final class ChatSession: ObservableObject {
     @Published private(set) var conversation: Conversation
@@ -66,8 +66,8 @@ final class ChatSession: ObservableObject {
 
     // MARK: Pictures
 
-    /// The one that started the conversation counts too.
-    private var pictureCount: Int { 1 + pending.count + conversation.messages.reduce(0) { $0 + ($1.images?.count ?? 0) } }
+    /// The capture that started the conversation counts too.
+    private var pictureCount: Int { (conversation.withoutCapture == true ? 0 : 1) + pending.count + conversation.messages.reduce(0) { $0 + ($1.images?.count ?? 0) } }
     var canAttach: Bool { pictureCount < Self.maxPictures }
 
     func attach(_ image: CGImage, scale: CGFloat = 1) {
@@ -104,8 +104,9 @@ final class ChatSession: ObservableObject {
     }
 
     /// The capture and the added pictures, ready to send.
-    private func attachments(_ messages: [ChatMessage]) async throws -> (ImageAttachment, AddedImages) {
-        guard let image else { throw AIError.badImage }
+    private func attachments(_ messages: [ChatMessage]) async throws -> (ImageAttachment?, AddedImages) {
+        // Without its capture, the answer would be about nothing.
+        guard image != nil || conversation.withoutCapture == true else { throw AIError.badImage }
         let added = try messages.compactMap { m in
             try m.images.map { (m.id, try $0.map { name in
                 guard let p = picture(name) else { throw AIError.badImage }
@@ -114,12 +115,12 @@ final class ChatSession: ObservableObject {
         }
         // All together have to fit in one request.
         let maxBytes = added.reduce(1) { $0 + $1.1.count } > 3 ? 1_300_000 : 3_500_000
-        return try await Task.detached {
+        return try await Task.detached { [image] in
             func prepare(_ i: CGImage) throws -> ImageAttachment {
                 guard let a = ImageFile.attachment(i, maxBytes: maxBytes) else { throw AIError.badImage }
                 return a
             }
-            return (try prepare(image), try Dictionary(uniqueKeysWithValues: added.map { ($0.0, try $0.1.map(prepare)) }))
+            return (try image.map(prepare), try Dictionary(uniqueKeysWithValues: added.map { ($0.0, try $0.1.map(prepare)) }))
         }.value
     }
 
@@ -201,8 +202,9 @@ final class SessionPool {
         self.history = history
     }
 
-    func new(capture: Data) -> ChatSession {
-        let s = ChatSession(captureData: capture, settings: settings, history: history)
+    /// Without a capture, the conversation starts with only text.
+    func new(capture: Data?) -> ChatSession {
+        let s = ChatSession(conversation: Conversation(withoutCapture: capture == nil ? true : nil), captureData: capture, settings: settings, history: history)
         open.setObject(s, forKey: s.conversation.id as NSUUID)
         return s
     }

@@ -35,7 +35,7 @@ struct HistoryView: View {
             .overlay {
                 if history.conversations.isEmpty {
                     ContentUnavailableView("No questions yet", systemImage: "sparkles",
-                                           description: Text("Take a capture and press Ask AI. Your questions will be kept here."))
+                                           description: Text("Take a capture and press Ask AI, or start a conversation from the menu bar. Your questions will be kept here."))
                 } else if days.isEmpty {
                     ContentUnavailableView.search(text: search)
                 }
@@ -78,7 +78,11 @@ struct HistoryView: View {
         var body: some View {
             HStack(spacing: 10) {
                 Group {
-                    if let thumbnail { Image(decorative: thumbnail, scale: 2).resizable().scaledToFill() } else { Color.secondary.opacity(0.15) }
+                    if let thumbnail { Image(decorative: thumbnail, scale: 2).resizable().scaledToFill() } else {
+                        Color.secondary.opacity(0.15).overlay {
+                            if conversation.withoutCapture == true { Image(systemName: "text.bubble").foregroundStyle(.secondary) }
+                        }
+                    }
                 }
                 .frame(width: 48, height: 34).clipShape(RoundedRectangle(cornerRadius: 5))
                 VStack(alignment: .leading, spacing: 2) {
@@ -92,7 +96,7 @@ struct HistoryView: View {
             }
             .padding(.vertical, 2)
             .task(id: conversation.id) {
-                guard thumbnail == nil, let data = history.capture(conversation.id) else { return }
+                guard thumbnail == nil, let data = history.cover(conversation) else { return }
                 thumbnail = ImageFile.load(data).flatMap { ImageFile.resized($0, maxSide: 144) }
             }
         }

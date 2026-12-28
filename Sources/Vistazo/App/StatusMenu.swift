@@ -3,7 +3,7 @@ import AppKit
 /// The menu of the menu bar icon: capture, ask, and the latest conversations to go on with.
 @MainActor
 final class StatusMenu: NSObject, NSMenuDelegate {
-    enum Command { case capture, captureAndAsk, captureScreen, captureLater, open(Conversation), history, settings }
+    enum Command { case capture, captureAndAsk, newConversation, captureScreen, captureLater, open(Conversation), history, settings }
     static let recentCount = 10
 
     let menu = NSMenu()
@@ -26,6 +26,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         add(String(localized: "Take Capture") + "   " + settings.shortcut.label, "rectangle.dashed", .capture)
         add(String(localized: "Capture and Ask AI"), "sparkles", .captureAndAsk)
+        add(String(localized: "New Conversation"), "square.and.pencil", .newConversation)
 
         menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: String(localized: "Recent Conversations")))
@@ -69,13 +70,23 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         let when = c.updated.formatted(.relative(presentation: .named))
         item.subtitle = [c.messages.last { $0.model != nil }?.model?.name, when].compactMap { $0 }.joined(separator: " · ")
         if let ready = thumbnails[c.id] { return item.image = ready }
-        guard let data = history.capture(c.id) else { return }
+        guard let data = history.cover(c) else { return item.image = Self.bubble }
         // Decoding whole screens takes a while, so the menu opens first.
         Task { [weak self] in
             guard let small = await Task.detached(operation: { Self.thumbnail(data) }).value else { return }
             self?.thumbnails[c.id] = small
             item.image = small
         }
+    }
+
+    /// For the conversations without pictures.
+    private static let bubble = NSImage(size: NSSize(width: 34, height: 24), flipped: false) { box in
+        NSColor.labelColor.withAlphaComponent(0.12).setFill()
+        NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4).fill()
+        let style = NSImage.SymbolConfiguration(pointSize: 12, weight: .regular).applying(.init(paletteColors: [.secondaryLabelColor]))
+        guard let symbol = NSImage(systemSymbolName: "text.bubble", accessibilityDescription: nil)?.withSymbolConfiguration(style) else { return true }
+        symbol.draw(in: CGRect(x: box.midX - symbol.size.width / 2, y: box.midY - symbol.size.height / 2, width: symbol.size.width, height: symbol.size.height))
+        return true
     }
 
     /// All the same size, so that the titles line up.

@@ -357,8 +357,9 @@ import Testing
         }
         status.menuNeedsUpdate(status.menu)
         let items = status.menu.items
-        guard case .capture? = items[0].representedObject as? StatusMenu.Command, case .captureAndAsk? = items[1].representedObject as? StatusMenu.Command else {
-            Issue.record("The first two are not the captures"); return
+        guard case .capture? = items[0].representedObject as? StatusMenu.Command, case .captureAndAsk? = items[1].representedObject as? StatusMenu.Command,
+              case .newConversation? = items[2].representedObject as? StatusMenu.Command else {
+            Issue.record("The captures and the new conversation are not the first ones"); return
         }
         let recent = items.filter { if case .open? = $0.representedObject as? StatusMenu.Command { true } else { false } }
         #expect(recent.count == StatusMenu.recentCount && recent[0].title.hasPrefix("Question 12 x") && recent[0].title.count == 45)
@@ -367,6 +368,10 @@ import Testing
         status.menu.performActionForItem(at: status.menu.index(of: recent[1]))
         guard case .open(let c)? = chosen.first else { Issue.record("Nothing was chosen"); return }
         #expect(c.title.hasPrefix("Question 11"))
+        // Without pictures, it has an icon of the same size.
+        try store.save(Conversation(messages: [ChatMessage(role: .user, text: "Only text")], withoutCapture: true))
+        status.menuNeedsUpdate(status.menu)
+        #expect(status.menu.items.first { $0.title == "Only text" }?.image?.size.width == 34)
     }
 
     @Test func readsText() async throws {
@@ -423,6 +428,7 @@ import Testing
         ]), capture: capture)
         let pool = SessionPool(settings: settings, history: store)
         try await shoot(ChatView(session: pool.session(for: c), settings: settings, takeCapture: {}, openSettings: {}).frame(width: 440, height: 560), folder, "4-chat")
+        try await shoot(ChatView(session: pool.new(capture: nil), settings: settings, takeCapture: {}, openSettings: {}).frame(width: 440, height: 560), folder, "4-new")
         let more = pool.new(capture: capture)
         more.attach(Self.note("Parking 7734"))
         more.attach(Self.note("Second"))

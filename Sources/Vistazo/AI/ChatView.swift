@@ -59,6 +59,13 @@ struct ChatView: View {
             Divider()
             composer
         }
+        .overlay {
+            if session.conversation.messages.isEmpty, session.image == nil {
+                ContentUnavailableView("What do you want to know?", systemImage: "text.bubble",
+                                       description: Text("Write your question. Images are optional."))
+                    .allowsHitTesting(false)
+            }
+        }
         .allowsHitTesting(viewing == nil)
         .accessibilityHidden(viewing != nil)
         .overlay {
@@ -132,7 +139,7 @@ struct ChatView: View {
                         }
                     }
                 }
-                TextField("Ask something else…", text: $session.draft, axis: .vertical)
+                TextField(session.conversation.messages.isEmpty ? "Write your question…" : "Ask something else…", text: $session.draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...6)
                     .focused($focused)

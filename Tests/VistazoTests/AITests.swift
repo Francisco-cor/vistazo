@@ -212,6 +212,13 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
         #expect(Keychain.problem(errSecAuthFailed, .opencodeGo, replaced: true) as? AIError == .appReplaced)
         #expect((Keychain.problem(errSecAuthFailed, .opencodeGo, replaced: false) as NSError?)?.domain == NSOSStatusErrorDomain)
     }
+    @Test func requestsWithoutPictures() throws {
+        for p in Provider.allCases where p != .local {
+            let r = try WireFormat.chat(AIModel(provider: p, model: "m", name: "m"), key: "k", messages: [ChatMessage(role: .user, text: "Hi")], image: nil)
+            let body = String(decoding: r.httpBody!, as: UTF8.self)
+            #expect(body.contains("Hi") && !body.contains("base64") && !body.contains("captured"), "\(p)")
+        }
+    }
     @Test func garbage() { #expect(throws: AIError.badResponse) { try WireFormat.parseModels(.openai, data: Data("<html>".utf8)) } }
 }
 
@@ -278,6 +285,38 @@ extension NetworkTests {
         let reloaded = HistoryStore(folder: folder)
         #expect(reloaded.conversations.map(\.title) == ["What is it?"])
         #expect(reloaded.capture(s.conversation.id) == s.captureData)
+    }
+
+    @Test func startsWithOnlyText() async throws {
+        nonisolated(unsafe) var bodies: [String] = []
+        FakeServer.reply = { r in
+            bodies.append(r.httpBodyStream.map { stream in
+                stream.open(); defer { stream.close() }
+                var data = Data(), buffer = [UInt8](repeating: 0, count: 65536)
+                while case let n = stream.read(&buffer, maxLength: buffer.count), n > 0 { data.append(contentsOf: buffer[..<n]) }
+                return String(decoding: data, as: UTF8.self)
+            } ?? "")
+            return (200, Self.answer)
+        }
+        let s = ChatSession(conversation: Conversation(withoutCapture: true), captureData: nil, settings: settings, history: history, client: FakeServer.client, key: { _ in "KEY" })
+        s.send("How many doors?")
+        try await settle(s)
+        #expect(s.error == nil && s.conversation.messages.count == 2)
+        #expect(bodies.last?.contains("How many doors?") == true && bodies.last?.contains("\"image\"") == false && bodies.last?.contains("captured part") == false)
+        // It goes on from the history, now with a picture.
+        let saved = try #require(HistoryStore(folder: folder).conversations.first)
+        #expect(saved.withoutCapture == true && history.cover(saved) == nil)
+        let next = ChatSession(conversation: saved, captureData: nil, isSaved: true, settings: settings, history: history, client: FakeServer.client, key: { _ in "KEY" })
+        next.attach(CanvasTests.wallpaper(40, 30))
+        next.send("And here?")
+        try await settle(next)
+        #expect(next.error == nil && bodies.last?.contains("\"image\"") == true && bodies.last?.contains("captured part") == true)
+        #expect(history.cover(next.conversation) != nil)
+        // A capture that was lost is not the same as none.
+        let broken = ChatSession(captureData: nil, settings: settings, history: history, client: FakeServer.client, key: { _ in "KEY" })
+        broken.send("What is it?")
+        try await settle(broken)
+        #expect(broken.error != nil)
     }
 
     @Test func failureCanBeRetried() async throws {

@@ -9,7 +9,7 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 
 ## What it does
 
-- **⌃⇧⌘4 freezes the screen.** Drag an area, click a window, or press ⌘A for the whole screen.
+- **⇧⌘2 freezes the screen.** Drag an area, click a window, or press ⌘A for the whole screen.
 - **Draw on top:** pen, highlighter, line, arrow, rectangle, ellipse, pixelate, blur, text and
   numbered marks. Everything can be moved, restyled, deleted and undone.
 - **Accept, Save, Save As, Copy, Extract Text** (on-device OCR, with [three to choose from](#extract-text)),
@@ -19,8 +19,8 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 - **More images in the same conversation:** take another capture from the answer window, choose
   files, paste them or drag them there. Up to 10 images per conversation. Click one to see it in
   large and, before sending it, to crop it or draw on it.
-- **Menu bar icon:** take a capture, capture and ask right away, or go on with one of your latest
-  conversations.
+- **Menu bar icon:** take a capture, capture and ask right away, start a conversation with only text,
+  or go on with one of your latest ones.
 - **Providers:** OpenAI, Anthropic, Google, DeepSeek and OpenCode Go with your own API key, or your
   **ChatGPT plan** by signing in. You choose which of their models
   appear in the menu.
@@ -50,12 +50,9 @@ scripts/build-app.sh
 scripts/install.sh   # closes Vistazo, copies it to /Applications and opens it
 ```
 
-The first time, Vistazo opens its settings with two things to do:
-
-1. **Allow screen recording**, then reopen the app.
-2. **Free the shortcut.** macOS uses ⌃⇧⌘4 for "Copy picture of selected area to the clipboard", and
-   its own shortcuts win. *Give it to Vistazo* turns that one off; you can turn it on again in System
-   Settings › Keyboard › Keyboard Shortcuts › Screenshots. Or choose another shortcut.
+The first time, Vistazo opens its settings: **allow screen recording**, then reopen the app. You can
+choose another shortcut there. macOS keeps ⇧⌘3 to ⇧⌘6 for its own captures, and its shortcuts win
+over those of any app.
 
 The first build takes several minutes because of MLX. `scripts/build-app.sh --no-local` skips it, and
 the app then runs only the GGUF models on the Mac.
@@ -200,7 +197,7 @@ o con modelos pequeños en el propio Mac, y guarda un historial de preguntas por
 en español si tu Mac está en español.
 
 Para instalarla, sigue los comandos de [Install](#install). La primera vez hay que permitir la
-grabación de pantalla y pulsar *Dárselo a Vistazo*, porque macOS ya usa ⌃⇧⌘4.
+grabación de pantalla. El atajo es ⇧⌘2 y se puede cambiar en los ajustes.
 
 ## License
 

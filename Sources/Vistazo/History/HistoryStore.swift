@@ -5,6 +5,8 @@ struct Conversation: Codable, Identifiable, Equatable {
     var created = Date()
     var updated = Date()
     var messages: [ChatMessage] = []
+    /// It was started by writing.
+    var withoutCapture: Bool?
 
     var title: String { messages.first { $0.role == .user }?.text ?? "" }
 
@@ -16,7 +18,7 @@ struct Conversation: Codable, Identifiable, Equatable {
     }
 }
 
-/// One folder per conversation, with `conversation.json`, `capture.png` and the pictures added later.
+/// One folder per conversation, with `conversation.json`, `capture.png` if there was one, and the pictures added later.
 @MainActor
 final class HistoryStore: ObservableObject {
     @Published private(set) var conversations: [Conversation] = []
@@ -44,6 +46,11 @@ final class HistoryStore: ObservableObject {
     }
 
     func capture(_ id: UUID) -> Data? { try? Data(contentsOf: directory(id).appending(path: "capture.png")) }
+
+    /// The picture that represents a conversation in a list.
+    func cover(_ c: Conversation) -> Data? {
+        capture(c.id) ?? c.messages.lazy.compactMap { $0.images?.first }.first.flatMap { image($0, of: c.id) }
+    }
 
     func image(_ name: String, of id: UUID) -> Data? { try? Data(contentsOf: directory(id).appending(path: name)) }
 

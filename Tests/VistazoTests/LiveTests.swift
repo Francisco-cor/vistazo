@@ -58,5 +58,11 @@ import Testing
             if case .text(let t) = event { text += t }
         }
         #expect(text.contains("7734") && text.contains("118"), "\(model.model): \(text)")
+
+        text = ""
+        for try await event in AIClient().stream(model, key: Self.key(model.provider)!, messages: [ChatMessage(role: .user, text: "What is the capital of France? One word.")], image: nil) {
+            if case .text(let t) = event { text += t }
+        }
+        #expect(text.contains("Paris"), "\(model.model): \(text)")
     }
 }

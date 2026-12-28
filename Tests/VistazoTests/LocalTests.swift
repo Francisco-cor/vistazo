@@ -116,6 +116,13 @@ import Testing
         }
         print(item.name, "two pictures:", text, stats as Any)
         #expect(text.contains("7734"), "\(item.name): \(text)")
+
+        text = ""
+        for try await event in r.stream(item.model, messages: [ChatMessage(role: .user, text: "What is the capital of France? One word.")], image: nil) {
+            if case .text(let t) = event { text += t }
+        }
+        print(item.name, "only text:", text)
+        #expect(text.contains("Paris"), "\(item.name): \(text)")
     }
 }
 
