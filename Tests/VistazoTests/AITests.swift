@@ -207,10 +207,10 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
         #expect(last[.anthropic].enabled == ["anthropic/claude-opus-5-5"])
     }
     @Test func aWithheldKeyIsNotAMissingKey() {
-        #expect(Keychain.problem(errSecSuccess, .opencodeGo, replaced: false) == nil)
-        #expect(Keychain.problem(errSecItemNotFound, .opencodeGo, replaced: true) as? AIError == .missingKey(.opencodeGo))
-        #expect(Keychain.problem(errSecAuthFailed, .opencodeGo, replaced: true) as? AIError == .appReplaced)
-        #expect((Keychain.problem(errSecAuthFailed, .opencodeGo, replaced: false) as NSError?)?.domain == NSOSStatusErrorDomain)
+        #expect(Keychain.problem(errSecSuccess, .missingKey(.opencodeGo), replaced: false) == nil)
+        #expect(Keychain.problem(errSecItemNotFound, .missingKey(.opencodeGo), replaced: true) as? AIError == .missingKey(.opencodeGo))
+        #expect(Keychain.problem(errSecAuthFailed, .missingKey(.opencodeGo), replaced: true) as? AIError == .appReplaced)
+        #expect((Keychain.problem(errSecAuthFailed, .missingKey(.opencodeGo), replaced: false) as NSError?)?.domain == NSOSStatusErrorDomain)
     }
     @Test func requestsWithoutPictures() throws {
         for p in Provider.allCases where p != .local {

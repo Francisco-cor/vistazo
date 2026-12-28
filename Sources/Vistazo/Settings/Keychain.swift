@@ -37,20 +37,26 @@ enum Keychain {
     static func credential(_ p: Provider) async throws -> String {
         if p == .chatgpt { return try await ChatGPTAccount.shared.accessToken() }
         if p == .local { return "" }
-        var q = query(p.rawValue)
+        return try secret(p.rawValue, missing: .missingKey(p))
+    }
+
+    static func searchKey() throws -> String { try secret(BraveSearch.account, missing: .missingSearchKey) }
+
+    private static func secret(_ account: String, missing: AIError) throws -> String {
+        var q = query(account)
         q[kSecReturnData] = true
         var out: CFTypeRef?
         let status = SecItemCopyMatching(q as CFDictionary, &out)
-        if let problem = problem(status, p, replaced: wasReplaced) { throw problem }
-        guard let data = out as? Data, let key = String(data: data, encoding: .utf8), !key.isEmpty else { throw AIError.missingKey(p) }
+        if let problem = problem(status, missing, replaced: wasReplaced) { throw problem }
+        guard let data = out as? Data, let key = String(data: data, encoding: .utf8), !key.isEmpty else { throw missing }
         return key
     }
 
     /// "There is no key" only when there is none; a key that macOS withholds has another remedy.
-    static func problem(_ status: OSStatus, _ p: Provider, replaced: @autoclosure () -> Bool) -> Error? {
+    static func problem(_ status: OSStatus, _ missing: AIError, replaced: @autoclosure () -> Bool) -> Error? {
         switch status {
         case errSecSuccess: nil
-        case errSecItemNotFound: AIError.missingKey(p)
+        case errSecItemNotFound: missing
         default: replaced() ? AIError.appReplaced : failure(status)
         }
     }

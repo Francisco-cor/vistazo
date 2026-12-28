@@ -224,6 +224,7 @@ struct ActionsBar: View {
         } else {
             HStack(spacing: 8) {
                 ModelPicker(settings: settings, local: .shared) { model.perform(.openSettings) }.fixedSize()
+                SearchToggle(settings: settings) { model.perform(.openSettings) }.buttonStyle(.plain).font(.system(size: 15))
                 TextField("Ask something about this capture…", text: $model.question, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...4)

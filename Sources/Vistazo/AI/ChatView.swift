@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 import UniformTypeIdentifiers
 
 struct ChatView: View {
@@ -31,12 +32,17 @@ struct ChatView: View {
                                 .accessibilityLabel("Capture")
                                 .opens { viewing = Viewing(image: image) }
                         }
-                        ForEach(session.conversation.messages) { MessageView(message: $0, pictures: ($0.images ?? []).compactMap(session.picture)) { viewing = Viewing(image: $0) } }
+                        ForEach(session.conversation.messages) { MessageView(message: $0, pictures: ($0.images ?? []).compactMap(session.picture), google: session.google[$0.id]) { viewing = Viewing(image: $0) } }
                         if let partial = session.partial {
-                            if partial.isEmpty {
+                            if !partial.isEmpty { MarkdownView(text: partial) }
+                            if let search = session.search {
+                                HStack {
+                                    Image(systemName: "globe").symbolEffect(.pulse)
+                                    if let query = search.query { Text("Searching the web: \(query)").lineLimit(2) } else { Text("Searching the web…") }
+                                }
+                                .foregroundStyle(.secondary)
+                            } else if partial.isEmpty {
                                 HStack { ProgressView().controlSize(.small); Text("Thinking…").foregroundStyle(.secondary) }
-                            } else {
-                                MarkdownView(text: partial)
                             }
                         }
                         if let error = session.error {
@@ -66,6 +72,8 @@ struct ChatView: View {
                     .allowsHitTesting(false)
             }
         }
+        // The answers may have links from anywhere.
+        .environment(\.openURL, OpenURLAction { $0.isWeb ? .systemAction : .discarded })
         .allowsHitTesting(viewing == nil)
         .accessibilityHidden(viewing != nil)
         .overlay {
@@ -159,6 +167,7 @@ struct ChatView: View {
                     .labelStyle(.iconOnly).buttonStyle(.borderless).controlSize(.large)
                     .disabled(!session.canAttach)
                     ModelPicker(settings: settings, local: .shared, openSettings: openSettings).fixedSize()
+                    SearchToggle(settings: settings, openSettings: openSettings).buttonStyle(.borderless).controlSize(.large)
                     PlanNotice(settings: settings)
                     Spacer()
                     if session.isAnswering {
@@ -223,6 +232,7 @@ private struct PictureCatcher: NSViewRepresentable {
 private struct MessageView: View {
     let message: ChatMessage
     var pictures: [ChatSession.Picture] = []
+    var google: ChatSession.GoogleResults?
     var open: (CGImage) -> Void = { _ in }
 
     var body: some View {
@@ -244,6 +254,23 @@ private struct MessageView: View {
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 if !message.text.isEmpty { MarkdownView(text: message.text) }
+                let sources = message.sources ?? google?.sources ?? []
+                if !sources.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(sources) { s in
+                                Link(destination: s.url) {
+                                    Text(verbatim: s.label).lineLimit(1).padding(.horizontal, 8).padding(.vertical, 3)
+                                        .background(.quaternary.opacity(0.6), in: Capsule())
+                                }
+                                .help(Text(verbatim: s.title))
+                            }
+                        }
+                    }
+                    .font(.caption)
+                    .accessibilityLabel("Sources")
+                }
+                if let html = google?.suggestions { SearchSuggestions(html: html).frame(height: 56) }
                 if let notice = message.notice { Label(title(notice), systemImage: "info.circle").foregroundStyle(.orange).font(.caption) }
                 HStack(spacing: 8) {
                     Text(message.model?.name ?? "")
@@ -324,4 +351,50 @@ struct MarkdownView: View {
     private static func inline(_ s: String) -> AttributedString {
         (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
     }
+}
+
+/// Lets the model search the web. Without a way to do it, it leads to where the key goes.
+struct SearchToggle: View {
+    @ObservedObject var settings: AppSettings
+    var openSettings: () -> Void
+
+    var body: some View {
+        let isOn = settings.webSearch && settings.canSearch
+        Button("Search the web", systemImage: "globe") {
+            if settings.canSearch { settings.webSearch.toggle() } else {
+                settings.webSearch = true
+                openSettings()
+            }
+        }
+        .labelStyle(.iconOnly)
+        .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+        .help(settings.canSearch ? "Search the web. Your provider or Brave may charge for each search."
+                                 : "This model needs a Brave Search key to search the web. Click to add it.")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// The piece of page that Google asks to show with what it found. Its links open in the browser.
+private struct SearchSuggestions: NSViewRepresentable {
+    let html: String
+
+    final class Guard: NSObject, WKNavigationDelegate {
+        func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+            guard action.navigationType == .linkActivated else { return action.request.url?.isWeb == true ? .cancel : .allow }
+            if let url = action.request.url, url.isWeb { NSWorkspace.shared.open(url) }
+            return .cancel
+        }
+    }
+    func makeCoordinator() -> Guard { Guard() }
+    func makeNSView(context: Context) -> WKWebView {
+        let c = WKWebViewConfiguration()
+        c.websiteDataStore = .nonPersistent()
+        c.defaultWebpagePreferences.allowsContentJavaScript = false
+        let view = WKWebView(frame: .zero, configuration: c)
+        view.navigationDelegate = context.coordinator
+        view.underPageBackgroundColor = .clear
+        view.loadHTMLString(html, baseURL: nil)
+        return view
+    }
+    func updateNSView(_ view: WKWebView, context: Context) {}
 }

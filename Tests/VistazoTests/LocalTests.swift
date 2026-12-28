@@ -30,6 +30,7 @@ import Testing
             case .text(let t): text += t
             case .stats(let s): stats = s
             case .end(let n): ended = n == nil
+            default: break
             }
         }
         #expect(ended && text.hasSuffix(".png!"))

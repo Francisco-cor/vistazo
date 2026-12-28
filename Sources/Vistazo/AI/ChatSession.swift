@@ -10,9 +10,15 @@ final class ChatSession: ObservableObject {
     /// The ChatGPT plan has no allowance left; the user can review it on OpenAI's page.
     @Published private(set) var reachedPlanLimit = false
     @Published var draft = ""
+    /// It is looking on the web, maybe for these words.
+    @Published private(set) var search: Search?
+    /// What Google sent with its answers. Its terms do not let it be stored, so it lasts as long as the window.
+    @Published private(set) var google: [UUID: GoogleResults] = [:]
     /// Pictures that will go with the next question.
     @Published private(set) var pending: [Picture] = []
 
+    struct Search: Equatable { var query: String? }
+    struct GoogleResults { var sources: [WebSource]; var suggestions: String? }
     struct Picture: Identifiable {
         /// Its file in the history.
         var id = UUID().uuidString + ".png"
@@ -28,12 +34,14 @@ final class ChatSession: ObservableObject {
     private let history: HistoryStore
     private let client: AIClient
     private let key: (Provider) async throws -> String
+    private let searchKey: () throws -> String
     private var pictures: [String: Picture] = [:]
     private var task: Task<Void, Never>?
     private var isSaved: Bool
 
     init(conversation: Conversation = Conversation(), captureData: Data?, isSaved: Bool = false, settings: AppSettings,
-         history: HistoryStore, client: AIClient = AIClient(), key: @escaping (Provider) async throws -> String = Keychain.credential) {
+         history: HistoryStore, client: AIClient = AIClient(), key: @escaping (Provider) async throws -> String = Keychain.credential,
+         searchKey: @escaping () throws -> String = Keychain.searchKey) {
         self.conversation = conversation
         self.captureData = captureData
         self.isSaved = isSaved
@@ -42,6 +50,7 @@ final class ChatSession: ObservableObject {
         self.history = history
         self.client = client
         self.key = key
+        self.searchKey = searchKey
     }
 
     var isAnswering: Bool { partial != nil }
@@ -137,13 +146,23 @@ final class ChatSession: ObservableObject {
         partial = ""
         let messages = conversation.messages
         task = Task {
-            var notice: ChatMessage.Notice?, stats: LocalStats?
+            var notice: ChatMessage.Notice?, stats: LocalStats?, sources: [WebSource] = [], suggestions: String?
             do {
                 let (capture, added) = try await attachments(messages)
                 let key = try await key(model.provider)
-                for try await event in client.stream(model, key: key, messages: messages, image: capture, added: added, conversation: conversation.id) {
+                let web: WebSearch? = if !settings.webSearch || !settings.canSearch { nil }
+                    else if model.provider.searchesTheWeb { .builtIn } else { .brave(key: try searchKey()) }
+                for try await event in client.stream(model, key: key, messages: messages, image: capture, added: added, conversation: conversation.id, search: web) {
                     switch event {
-                    case .text(let t): partial? += t
+                    case .text(let t):
+                        search = nil
+                        partial? += t
+                    case .searching(let query):
+                        search = Search(query: query ?? search?.query)
+                        // What it said before searching is another paragraph.
+                        if partial?.isEmpty == false, partial?.hasSuffix("\n") == false { partial? += "\n\n" }
+                    case .source(let s): if !sources.contains(where: { $0.url == s.url }) { sources.append(s) }
+                    case .suggestions(let html): suggestions = html
                     case .end(let n): notice = n
                     case .stats(let s): stats = s
                     }
@@ -157,18 +176,26 @@ final class ChatSession: ObservableObject {
                     notice = .stopped
                 }
             }
-            finish(model, notice, stats)
+            finish(model, notice, stats, sources, suggestions)
         }
     }
 
     func stop() { task?.cancel() }
 
-    private func finish(_ model: AIModel, _ notice: ChatMessage.Notice?, _ stats: LocalStats?) {
-        let text = partial ?? ""
+    private func finish(_ model: AIModel, _ notice: ChatMessage.Notice?, _ stats: LocalStats?, _ sources: [WebSource], _ suggestions: String?) {
+        let text = (partial ?? "").trimmingCharacters(in: .newlines)
+        // "Let me look for it" is not an answer.
+        let onlySearched = search != nil
         partial = nil
+        search = nil
+        if onlySearched, notice == nil { error = AIError.interrupted.localizedDescription }
         // Keep what arrived even if it was cut short.
-        if !text.isEmpty || notice == .refused {
-            append(ChatMessage(role: .assistant, text: text, model: model, notice: notice, stats: stats))
+        if !text.isEmpty && !onlySearched || notice == .refused {
+            var message = ChatMessage(role: .assistant, text: text, model: model, notice: notice, stats: stats)
+            if model.provider == .google {
+                google[message.id] = GoogleResults(sources: sources, suggestions: suggestions)
+            } else if !sources.isEmpty { message.sources = sources }
+            append(message)
         }
     }
 

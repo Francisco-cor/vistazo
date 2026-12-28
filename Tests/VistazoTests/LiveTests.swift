@@ -43,7 +43,7 @@ import Testing
                 switch event {
                 case .text(let t): text += t
                 case .end(let notice): ended = true; #expect(notice == nil)
-                case .stats: break
+                default: break
                 }
             }
             #expect(ended && text.contains(expected), "\(model.model): \(text)")

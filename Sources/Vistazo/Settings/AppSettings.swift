@@ -41,6 +41,9 @@ final class AppSettings: ObservableObject {
     @Published var historyDays: Int { didSet { store(historyDays, "historyDays") } }
     /// Whether the question box is open; it stays as the user left it in every capture.
     @Published var showsAsk: Bool { didSet { store(showsAsk, "showsAsk") } }
+    /// Whether the models may search the web; it stays as the user left it, like `showsAsk`.
+    @Published var webSearch: Bool { didSet { store(webSearch, "webSearch") } }
+    @Published var hasSearchKey: Bool { didSet { store(hasSearchKey, "hasSearchKey") } }
     /// What the user chose to extract text with; `ready` says whether it can be used yet.
     @Published var textReader: TextReader { didSet { store(textReader, "textReader") } }
     @Published var modelID: String { didSet { store(modelID, "modelID") } }
@@ -59,6 +62,8 @@ final class AppSettings: ObservableObject {
         keepHistory = load("keepHistory", true)
         historyDays = load("historyDays", 0)
         showsAsk = load("showsAsk", false)
+        webSearch = load("webSearch", false)
+        hasSearchKey = load("hasSearchKey", false)
         textReader = load("textReader", .vision)
         modelID = load("modelID", "")
         states = load("providers", [:])
@@ -98,6 +103,9 @@ final class AppSettings: ObservableObject {
     }
     var usableModels: [AIModel] { Provider.allCases.flatMap(models) }
     var currentModel: AIModel? { usableModels.first { $0.id == modelID } ?? usableModels.first }
+
+    /// Whether the current model can search: OpenCode Go and the models on this Mac need a key for that.
+    var canSearch: Bool { hasSearchKey || currentModel?.provider.searchesTheWeb == true }
 
     /// Takes a fresh list from the provider and keeps the user's choices that still exist.
     func update(_ p: Provider, available: [AIModel]) {

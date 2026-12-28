@@ -130,6 +130,7 @@ struct ModelsSettings: View {
                 }
             }
             ProviderSection(settings: settings, provider: provider).id(provider)
+            SearchSection(settings: settings)
         }
         .formStyle(.grouped)
     }
@@ -138,7 +139,6 @@ struct ModelsSettings: View {
 private struct ProviderSection: View {
     @ObservedObject var settings: AppSettings
     let provider: Provider
-    @State private var key = ""
     @State private var isBusy = false
     @State private var error: String?
     @State private var filter = ""
@@ -174,43 +174,21 @@ private struct ProviderSection: View {
         }
     }
 
-    @ViewBuilder private var keySection: some View {
-        let state = settings[provider]
-        Section {
-            if state.hasKey {
-                LabeledContent {
-                    Button("Remove", role: .destructive, action: remove)
-                } label: { Label("Saved in the keychain", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
-            }
-            HStack {
-                SecureField("API key", text: $key, prompt: Text(state.hasKey ? "Paste a new key to replace it" : "Paste your key"))
-                    .labelsHidden().onSubmit(save)
-                Button("Save", action: save).disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isBusy)
-            }
-            Link("Get a key", destination: provider.keyPage)
+    private var keySection: some View {
+        KeySection(title: "API key", hasKey: settings[provider].hasKey, page: provider.keyPage) { key in
+            // The list request also proves that the key works, before it replaces a good one.
+            let models = try await AIClient().models(provider, key: key)
+            try Keychain.write(key, for: provider.rawValue)
+            settings[provider].hasKey = true
+            settings.update(provider, available: models)
+        } remove: {
+            try Keychain.delete(provider.rawValue)
+            settings[provider].hasKey = false
+        } footer: {
             if let error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
-        } header: { Text("API key") } footer: {
             if provider == .opencodeGo {
                 SettingFooter("OpenCode Go is meant for coding agents, and OpenCode watches for other kinds of traffic. Check that this use suits your plan.")
             }
-        }
-    }
-
-    private func save() {
-        let value = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty, !isBusy else { return }
-        isBusy = true
-        error = nil
-        Task {
-            defer { isBusy = false }
-            do {
-                // The list request also proves that the key works, before it replaces a good one.
-                let models = try await AIClient().models(provider, key: value)
-                try Keychain.write(value, for: provider.rawValue)
-                settings[provider].hasKey = true
-                settings.update(provider, available: models)
-                key = ""
-            } catch { self.error = error.localizedDescription }
         }
     }
 
@@ -223,12 +201,72 @@ private struct ProviderSection: View {
             settings.update(provider, available: try await AIClient().models(provider, key: saved))
         } catch { self.error = error.localizedDescription }
     }
+}
 
-    private func remove() {
-        do {
-            try Keychain.delete(provider.rawValue)
-            settings[provider].hasKey = false
-        } catch { self.error = error.localizedDescription }
+/// Where a key is pasted, checked and removed.
+private struct KeySection<Footer: View>: View {
+    let title: LocalizedStringKey
+    let hasKey: Bool
+    let page: URL
+    /// Checks it and keeps it.
+    let save: (String) async throws -> Void
+    let remove: () throws -> Void
+    @ViewBuilder let footer: Footer
+    @State private var key = ""
+    @State private var isBusy = false
+    @State private var error: String?
+
+    var body: some View {
+        Section {
+            if hasKey {
+                LabeledContent {
+                    Button("Remove", role: .destructive) {
+                        do { try remove() } catch { self.error = error.localizedDescription }
+                    }
+                } label: { Label("Saved in the keychain", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+            }
+            HStack {
+                SecureField("API key", text: $key, prompt: Text(hasKey ? "Paste a new key to replace it" : "Paste your key"))
+                    .labelsHidden().onSubmit(check)
+                if isBusy { ProgressView().controlSize(.small) }
+                Button("Save", action: check).disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isBusy)
+            }
+            Link("Get a key", destination: page)
+            if let error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
+        } header: { Text(title) } footer: { footer }
+    }
+
+    private func check() {
+        let value = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, !isBusy else { return }
+        isBusy = true
+        error = nil
+        Task {
+            defer { isBusy = false }
+            do {
+                try await save(value)
+                key = ""
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+/// For the models whose provider does not search.
+struct SearchSection: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        KeySection(title: "Web search with Brave", hasKey: settings.hasSearchKey, page: BraveSearch.keyPage) { key in
+            // There is no other way to know that it works than searching something.
+            _ = try await BraveSearch(session: URLSession(configuration: .ephemeral)).pages("macOS", key: key, tokens: 1024)
+            try Keychain.write(key, for: BraveSearch.account)
+            settings.hasSearchKey = true
+        } remove: {
+            try Keychain.delete(BraveSearch.account)
+            settings.hasSearchKey = false
+        } footer: {
+            SettingFooter("Only for OpenCode Go and the models on this Mac; the other providers have their own search. With a model on this Mac, your question goes to Brave, but not the capture. Turn the search on with the globe next to the model.")
+        }
     }
 }
 

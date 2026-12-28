@@ -24,6 +24,8 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 - **Providers:** OpenAI, Anthropic, Google, DeepSeek and OpenCode Go with your own API key, or your
   **ChatGPT plan** by signing in. You choose which of their models
   appear in the menu.
+- **Web search:** press the globe next to the model and it can look things up, with links to its
+  sources. See [Web search](#web-search).
 - **Models on your Mac:** small vision models, with MLX or llama.cpp. Download them from the model
   menu. They are loaded when you ask and leave the memory when they finish, and nothing leaves the
   computer.
@@ -146,6 +148,21 @@ swift test --filter realModels
 | ⇧ while dragging | Square, circle, or a line at 45° |
 | Esc | Close the question, then cancel |
 
+## Web search
+
+It is off until you press the globe, and then stays on. The model decides when to search.
+
+| Model from | Who searches | Price of the search on 27 December 2026 |
+| --- | --- | --- |
+| Anthropic, OpenAI | The provider | $10 per 1,000 |
+| Google | The provider | 5,000 a month included in paid accounts, then $14 per 1,000 |
+| DeepSeek | The provider | Included |
+| ChatGPT plan | The provider, if your account allows it | See your plan |
+| OpenCode Go, and the models on this Mac | Vistazo, with your [Brave Search](https://brave.com/search/api/) key | $5 a month free, then $5 per 1,000 |
+
+The pages found also count as tokens. A model on this Mac does not decide: with the globe on, every
+question is searched as you wrote it, so your words go to Brave. The capture does not.
+
 ## Extract Text
 
 All of them work on the Mac. Choose one in Settings › Models.
@@ -172,6 +189,8 @@ swift test --filter realReaders
 - A capture leaves your Mac only when you press Send, and goes straight to the provider you chose.
   With a model on the Mac it does not leave at all.
   There is no server of ours and no telemetry.
+- With the web search on, what is searched goes to your provider or to Brave. The model chooses the words,
+  and they may come from the capture; with a model on this Mac, they are the ones you wrote.
 - API keys and the ChatGPT session are kept in the macOS keychain.
 - The history is stored unencrypted in `~/Library/Application Support/Vistazo/History`. You can turn
   it off.

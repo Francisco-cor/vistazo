@@ -429,6 +429,12 @@ import Testing
         let pool = SessionPool(settings: settings, history: store)
         try await shoot(ChatView(session: pool.session(for: c), settings: settings, takeCapture: {}, openSettings: {}).frame(width: 440, height: 560), folder, "4-chat")
         try await shoot(ChatView(session: pool.new(capture: nil), settings: settings, takeCapture: {}, openSettings: {}).frame(width: 440, height: 560), folder, "4-new")
+        settings.webSearch = true
+        var found = c
+        found.id = UUID()
+        found.messages[1].sources = [WebSource("https://bun.sh/blog", title: "Bun", number: 1)!, WebSource("https://en.wikipedia.org/wiki/Bun", title: "Bun", number: 3)!]
+        try await shoot(ChatView(session: ChatSession(conversation: found, captureData: nil, isSaved: true, settings: settings, history: store), settings: settings, takeCapture: {}, openSettings: {}).frame(width: 440, height: 400), folder, "4-search")
+        try await shoot(Form { SearchSection(settings: settings) }.formStyle(.grouped).frame(width: 580, height: 260), folder, "9-search")
         let more = pool.new(capture: capture)
         more.attach(Self.note("Parking 7734"))
         more.attach(Self.note("Second"))

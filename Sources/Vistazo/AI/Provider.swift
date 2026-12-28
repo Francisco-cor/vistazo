@@ -59,6 +59,9 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         return list.map { AIModel(provider: self, model: $0.0, name: $0.1) }
     }
 
+    /// It has its own web search. For the others, Vistazo searches with Brave.
+    var searchesTheWeb: Bool { [.openai, .chatgpt, .anthropic, .google, .deepseek].contains(self) }
+
     /// Which of its models are on until the user decides.
     var defaultModels: Set<String> {
         let ids = self != .opencodeGo ? suggestedModels.map(\.model) : [
@@ -131,6 +134,8 @@ struct ChatMessage: Codable, Identifiable, Equatable {
     var model: AIModel?
     /// Why the answer is not complete, if it is not.
     var notice: Notice?
+    /// The web pages behind the answer.
+    var sources: [WebSource]?
     /// Only for models that run on this Mac.
     var stats: LocalStats?
 
@@ -144,6 +149,8 @@ enum AIError: LocalizedError, Equatable {
     /// The ChatGPT session ended, or the limit of the plan was reached.
     case signedOut, planLimit
     case noLocalHelper, localStopped, badDownload
+    /// Brave did not answer.
+    case search(status: Int, message: String), missingSearchKey
 
     var errorDescription: String? {
         switch self {
@@ -151,6 +158,10 @@ enum AIError: LocalizedError, Equatable {
         case .http(429, let m): String(localized: "Rate limit or quota reached.") + " " + m
         case .http(let status, let m): m.isEmpty ? "HTTP \(status)" : "\(m) (HTTP \(status))"
         case .provider(let m): m
+        case .search(401, _), .search(403, _): String(localized: "Brave Search rejected the key.")
+        case .search(402, _), .search(429, _): String(localized: "You reached the limit of your Brave Search account.")
+        case .search(let status, let m): String(localized: "Brave Search could not answer.") + " " + (m.isEmpty ? "HTTP \(status)" : m)
+        case .missingSearchKey: String(localized: "There is no Brave Search key. Add it in Settings.")
         case .interrupted: String(localized: "The connection closed before the answer was complete.")
         case .badResponse: String(localized: "The provider sent a response that could not be read.")
         case .missingKey(let p): String(localized: "There is no API key for \(p.name). Add it in Settings.")

@@ -212,3 +212,17 @@
 "Capture in 3 Seconds" = "Capturar en 3 segundos";
 "Settings…" = "Ajustes…";
 "Quit Vistazo" = "Salir de Vistazo";
+
+/* Web search */
+"Search the web" = "Buscar en la web";
+"Search the web. Your provider or Brave may charge for each search." = "Buscar en la web. Tu proveedor o Brave pueden cobrar cada búsqueda.";
+"This model needs a Brave Search key to search the web. Click to add it." = "Este modelo necesita una clave de Brave Search para buscar en la web. Pulsa para añadirla.";
+"Searching the web…" = "Buscando en la web…";
+"Searching the web: %@" = "Buscando en la web: %@";
+"Sources" = "Fuentes";
+"Web search with Brave" = "Búsqueda web con Brave";
+"Only for OpenCode Go and the models on this Mac; the other providers have their own search. With a model on this Mac, your question goes to Brave, but not the capture. Turn the search on with the globe next to the model." = "Solo para OpenCode Go y los modelos de este Mac; los demás proveedores tienen su propia búsqueda. Con un modelo de este Mac, tu pregunta llega a Brave, pero la captura no. Activa la búsqueda con el globo que está junto al modelo.";
+"Brave Search rejected the key." = "Brave Search ha rechazado la clave.";
+"You reached the limit of your Brave Search account." = "Has llegado al límite de tu cuenta de Brave Search.";
+"Brave Search could not answer." = "Brave Search no ha podido responder.";
+"There is no Brave Search key. Add it in Settings." = "No hay ninguna clave de Brave Search. Añádela en Ajustes.";
