@@ -307,14 +307,16 @@ enum WireFormat {
             guard let list = json["data"] as? [JSON] else { throw AIError.badResponse }
             return list.compactMap { m in
                 guard let id = m["id"] as? String, m["type"] as? String == "chat" else { return nil }
+                // The free ones only work from OpenCode, and train with what they are sent.
+                let input = ((m["cost"] as? JSON)?["text"] as? JSON)?["input"] as? JSON
+                if (input?["price"] as? Double) == 0 || (m["go"] as? JSON)?["training"] as? Bool == true { return nil }
                 let sees = ((m["modalities"] as? JSON)?["input"] as? [String] ?? []).contains { $0.hasPrefix("image") }
-                return AIModel(provider: .opencodeGo, model: id, name: m["name"] as? String ?? id, textOnly: sees ? nil : true,
-                               trainsOnData: (m["go"] as? JSON)?["training"] as? Bool == true ? true : nil)
+                return AIModel(provider: .opencodeGo, model: id, name: m["name"] as? String ?? id, textOnly: sees ? nil : true)
             }
         case .anthropic:
             guard let list = json["data"] as? [JSON] else { throw AIError.badResponse }
             return list.compactMap { m in
-                guard let id = m["id"] as? String else { return nil }
+                guard let id = m["id"] as? String, !isOldClaude(id) else { return nil }
                 let vision = ((m["capabilities"] as? JSON)?["image_input"] as? JSON)?["supported"] as? Bool
                 return vision == false ? nil : AIModel(provider: .anthropic, model: id, name: m["display_name"] as? String ?? id)
             }
@@ -329,6 +331,11 @@ enum WireFormat {
                 return AIModel(provider: .google, model: id, name: m["displayName"] as? String ?? id)
             }
         }
+    }
+
+    /// Claude 4 and earlier.
+    static func isOldClaude(_ id: String) -> Bool {
+        id.range(of: "^claude-([a-z]+-)?[1-4](-|$)", options: .regularExpression) != nil
     }
 
     /// "gpt-6.3-astra" -> "GPT-6.3 Astra"

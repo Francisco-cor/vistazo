@@ -118,7 +118,6 @@
 /* OpenCode Go */
 "%@ (text only)" = "%@ (solo texto)";
 "Does not see the image, only the text macOS recognises in it" = "No ve la imagen, solo el texto que macOS reconoce en ella";
-"It is free because it trains with what you send" = "Es gratis porque entrena con lo que envías";
 
 /* Models on this Mac */
 "Get more" = "Obtener más";

@@ -62,17 +62,27 @@ final class AppSettings: ObservableObject {
         textReader = load("textReader", .vision)
         modelID = load("modelID", "")
         states = load("providers", [:])
-        // Early versions suggested one Go model and hid those that do not see images.
-        if let go = states[Provider.opencodeGo.rawValue], go.enabled == ["opencode-go/deepseek-v4.1-flash"],
-           !go.available.contains(where: { $0.textOnly == true }) {
-            states[Provider.opencodeGo.rawValue] = nil
-            self[.opencodeGo].hasKey = go.hasKey
+        // Once: earlier versions listed old and free models, and had others switched on.
+        if load("modelDefaults", 0) < 1 {
+            if var claude = states[Provider.anthropic.rawValue] {
+                claude.available.removeAll { WireFormat.isOldClaude($0.model) }
+                claude.available += Provider.anthropic.suggestedModels.filter { !claude.available.contains($0) }
+                claude.enabled = Provider.anthropic.defaultModels
+                self[.anthropic] = claude
+            }
+            if let go = states[Provider.opencodeGo.rawValue] {
+                states[Provider.opencodeGo.rawValue] = nil
+                self[.opencodeGo].hasKey = go.hasKey
+            }
+            // Neither runs `didSet` inside `init`.
+            store(states, "providers")
+            store(1, "modelDefaults")
         }
     }
 
     subscript(p: Provider) -> ProviderState {
         get {
-            states[p.rawValue] ?? ProviderState(available: p.suggestedModels, enabled: Set(p.suggestedModels.filter { $0.trainsOnData != true }.map(\.id)))
+            states[p.rawValue] ?? ProviderState(available: p.suggestedModels, enabled: p.defaultModels)
         }
         set { states[p.rawValue] = newValue }
     }
@@ -91,7 +101,8 @@ final class AppSettings: ObservableObject {
         var s = self[p]
         s.available = available
         s.enabled.formIntersection(available.map(\.id))
-        if s.enabled.isEmpty { s.enabled = Set(available.filter { $0.trainsOnData != true }.prefix(3).map(\.id)) }
+        if s.enabled.isEmpty { s.enabled = p.defaultModels.intersection(available.map(\.id)) }
+        if s.enabled.isEmpty { s.enabled = Set(available.prefix(3).map(\.id)) }
         self[p] = s
     }
 

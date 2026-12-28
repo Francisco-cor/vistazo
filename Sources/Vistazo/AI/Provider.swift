@@ -52,14 +52,24 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         case .opencodeGo: []
         // Only what is downloaded.
         case .local: []
-        case .anthropic: [("claude-opus-5-6", "Claude Opus 5.6"), ("claude-sonnet-5-6", "Claude Sonnet 5.6"), ("claude-haiku-5-5", "Claude Haiku 5.5")]
+        case .anthropic: [("claude-opus-5-6", "Claude Opus 5.6"), ("claude-fable-5-2", "Claude Fable 5.2"), ("claude-sonnet-5-6", "Claude Sonnet 5.6"), ("claude-haiku-5-5", "Claude Haiku 5.5")]
         // Google dropped the 4 from Helium's name.
         case .google: [("gemini-4-carbon", "Gemini 4 Carbon"), ("gemini-4-neon", "Gemini 4 Neon"), ("gemini-helium", "Gemini Helium"), ("gemini-4-hydrogen", "Gemini 4 Hydrogen")]
         }
         return list.map { AIModel(provider: self, model: $0.0, name: $0.1) }
     }
 
-    /// The models that https://opencode.ai/go announced on 27 December 2026. "Refresh list" brings
+    /// Which of its models are on until the user decides.
+    var defaultModels: Set<String> {
+        let ids = self != .opencodeGo ? suggestedModels.map(\.model) : [
+            // The ones that OpenCode puts first in its page.
+            "step-5", "kimi-k3.1-pro", "glm-5.3", "kimi-k3.2-flash", "claude-haiku-5-5", "gpt-6-luna",
+            "subq-savant-1.5", "deepseek-v4.1-flash", "hy4-flash",
+        ]
+        return Set(ids.map { "\(rawValue)/\($0)" })
+    }
+
+    /// The paid models that https://opencode.ai/go announced on 27 December 2026. "Refresh list" brings
     /// the current ones.
     private static let goModels: [AIModel] = [
         .init(provider: .opencodeGo, model: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash 1214"),
@@ -79,14 +89,12 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
         .init(provider: .opencodeGo, model: "qwen3.8-flash", name: "Qwen3.8 Flash"),
         .init(provider: .opencodeGo, model: "qwen3.7-plus", name: "Qwen3.7 Plus"),
         .init(provider: .opencodeGo, model: "kimi-k3.1-pro", name: "Kimi K3.1 Pro"),
-        .init(provider: .opencodeGo, model: "iceman-contributor-free", name: "Iceman Contributor Free", textOnly: true, trainsOnData: true),
         .init(provider: .opencodeGo, model: "gemini-4-argon", name: "Gemini 4 Argon"),
         .init(provider: .opencodeGo, model: "hy4", name: "Hy4"),
         .init(provider: .opencodeGo, model: "qwen4-max", name: "Qwen4 Max"),
         .init(provider: .opencodeGo, model: "longcat-2.5", name: "LongCat-2.5"),
         .init(provider: .opencodeGo, model: "step-5", name: "Step 5"),
         .init(provider: .opencodeGo, model: "hy4-flash", name: "Hy4.1 flash"),
-        .init(provider: .opencodeGo, model: "beam-contributor", name: "Beam Contributor", textOnly: true, trainsOnData: true),
         .init(provider: .opencodeGo, model: "glm-5.4", name: "GLM-5.4"),
         .init(provider: .opencodeGo, model: "minimax-m4", name: "MiniMax M4"),
         .init(provider: .opencodeGo, model: "muse-ember-1.1", name: "Muse Ember 1.1"),
@@ -105,8 +113,6 @@ struct AIModel: Codable, Hashable, Identifiable {
     var name: String
     /// It does not see images, so it gets the text that macOS recognises in the capture.
     var textOnly: Bool?
-    /// The provider says that it trains with what is sent to this model.
-    var trainsOnData: Bool?
     var id: String { "\(provider.rawValue)/\(model)" }
     var menuName: String { textOnly == true ? String(localized: "\(name) (text only)") : name }
 }

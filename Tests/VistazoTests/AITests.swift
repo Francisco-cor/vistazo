@@ -164,16 +164,21 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
         let models = try WireFormat.parseModels(.opencodeGo, data: Data(json.utf8))
         #expect(models.map(\.name) == ["Kimi", "GLM"] && models.map(\.textOnly) == [nil, true])
     }
-    @MainActor @Test func goStartsWithTheAnnouncedModels() {
-        let state = AppSettings(defaults: UserDefaults(suiteName: "VistazoTests-\(UUID().uuidString)")!)[.opencodeGo]
-        #expect(state.available.count == 34 && Set(state.available.map(\.id)).count == 34)
-        #expect(state.available.filter { $0.textOnly == true }.count == 5)
-        // Off until the user decides, because they train with the captures.
-        #expect(state.available.filter { !state.enabled.contains($0.id) }.map(\.model) == ["iceman-contributor-free", "beam-contributor"])
+    @Test func freeGoModelsAndOldClaudesAreLeftOut() throws {
+        let go = #"{"data":[{"id":"free","type":"chat","cost":{"text":{"input":{"price":0}}},"go":{"training":true}},{"id":"paid","type":"chat","cost":{"text":{"input":{"price":0.07}}},"go":{"training":false}}]}"#
+        #expect(try WireFormat.parseModels(.opencodeGo, data: Data(go.utf8)).map(\.model) == ["paid"])
+        let old = ["claude-opus-4-8", "claude-opus-4-7", "claude-sonnet-4-6", "claude-opus-4-6", "claude-opus-4-5-20251101", "claude-haiku-4-5-20251001", "claude-3-haiku"]
+        let new = ["claude-fable-5-2", "claude-opus-5-6", "claude-opus-5", "claude-haiku-5-5", "claude-opus-5-4"]
+        let list = try JSONSerialization.data(withJSONObject: ["data": (old + new).map { ["id": $0] }])
+        #expect(try WireFormat.parseModels(.anthropic, data: list).map(\.model) == new)
+    }
+    @MainActor @Test func startsWithTheChosenModels() {
         let settings = AppSettings(defaults: UserDefaults(suiteName: "VistazoTests-\(UUID().uuidString)")!)
-        settings.update(.opencodeGo, available: [AIModel(provider: .opencodeGo, model: "free", name: "Free", trainsOnData: true),
-                                                 AIModel(provider: .opencodeGo, model: "new", name: "New")])
-        #expect(settings[.opencodeGo].enabled == ["opencode-go/new"])
+        let go = settings[.opencodeGo]
+        #expect(go.available.count == 32 && Set(go.available.map(\.id)).count == 32)
+        #expect(go.available.filter { $0.textOnly == true }.count == 3)
+        #expect(go.enabled.count == 9 && go.enabled.isSubset(of: go.available.map(\.id)))
+        #expect(settings[.anthropic].enabled == Set(["fable-5-2", "opus-5-6", "sonnet-5-6", "haiku-5-5"].map { "anthropic/claude-" + $0 }))
     }
     @Test func onlyTheSelectionIsShown() {
         func offered(_ p: Provider, _ ids: [String]) -> [AIModel] { ids.map { AIModel(provider: p, model: $0, name: $0) } }
@@ -181,16 +186,25 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
         #expect(WireFormat.curated(.google, offered(.google, ["gemini-3.8-flash", "gemini-helium"])).map(\.model) == ["gemini-helium"])
         #expect(WireFormat.curated(.anthropic, offered(.anthropic, ["new"])).count == 1)
     }
-    @MainActor @Test func oldGoListGetsTheAnnouncedModels() {
+    @MainActor @Test func savedListsGetTheNewDefaultsOnce() {
         let defaults = UserDefaults(suiteName: "VistazoTests-\(UUID().uuidString)")!
-        let flash = AIModel(provider: .opencodeGo, model: "deepseek-v4.1-flash", name: "Flash")
+        func model(_ p: Provider, _ id: String) -> AIModel { AIModel(provider: p, model: id, name: id) }
         let old = AppSettings(defaults: defaults)
-        old[.opencodeGo] = .init(hasKey: true, available: [flash, AIModel(provider: .opencodeGo, model: "hy4", name: "Hy4")], enabled: [flash.id])
+        let claudes = [model(.anthropic, "claude-opus-5-5"), model(.anthropic, "claude-opus-4-8")], free = model(.opencodeGo, "beam-contributor")
+        old[.anthropic] = .init(hasKey: true, available: claudes, enabled: Set(claudes.map(\.id)))
+        old[.opencodeGo] = .init(hasKey: true, available: [free], enabled: [free.id])
+        defaults.removeObject(forKey: "modelDefaults")
+
         let new = AppSettings(defaults: defaults)
-        #expect(new[.opencodeGo].hasKey && new[.opencodeGo].available.count == 34 && new.models(.opencodeGo).count == 32)
-        // Once updated, a choice of a single model is the user's.
-        new[.opencodeGo].enabled = [flash.id]
-        #expect(AppSettings(defaults: defaults).models(.opencodeGo).map(\.model) == [flash.model])
+        #expect(new[.anthropic].available.map(\.model) == ["claude-opus-5-5"] + Provider.anthropic.suggestedModels.map(\.model))
+        #expect(new.models(.anthropic).count == 4)
+        #expect(new[.opencodeGo].available.count == 32 && new.models(.opencodeGo).count == 9)
+        #expect(!new[.google].hasKey)
+        // From then on, the user decides.
+        new[.anthropic].enabled = ["anthropic/claude-opus-5-5"]
+        new[.opencodeGo].enabled = ["opencode-go/hy4"]
+        let later = AppSettings(defaults: defaults)
+        #expect(later.models(.anthropic).map(\.model) == ["claude-opus-5-5"] && later.models(.opencodeGo).map(\.model) == ["hy4"])
     }
     @Test func aWithheldKeyIsNotAMissingKey() {
         #expect(Keychain.problem(errSecSuccess, .opencodeGo, replaced: false) == nil)
