@@ -4,7 +4,7 @@ import SwiftUI
 
 @main
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settings = AppSettings.shared
     private lazy var history = HistoryStore()
     private lazy var pool = SessionPool(settings: settings, history: history)
@@ -15,10 +15,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var isStarting = false
     private var settingsWindow: NSWindow?
     private var historyWindow: NSWindow?
-    private var chats: [NSWindow] = []
-    /// The conversation started from the menu, until something is asked in it.
-    private weak var blank: ChatSession?
-    private var titles: Set<AnyCancellable> = []
+    private lazy var chats: ChatWindows = {
+        let c = ChatWindows(settings: settings, pool: pool)
+        c.takeCapture = { [weak self] in self?.addCapture(to: $0, from: $1) }
+        c.openSettings = { [weak self] in self?.openSettings(tab: 1) }
+        return c
+    }()
     private var watcher: AnyCancellable?
     private var pruneTimer: Timer?
 
@@ -73,14 +75,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         switch command {
         case .capture: start()
         case .captureAndAsk: start(asking: true)
-        case .newConversation: converse()
+        case .newConversation: chats.converse()
         case .captureScreen: start(wholeScreen: true)
         case .captureLater:
             Task {
                 try? await Task.sleep(for: .seconds(3))
                 start()
             }
-        case .open(let c): resume(c)
+        case .open(let c): chats.resume(c)
         case .history: openHistory()
         case .settings: openSettings()
         }
@@ -135,66 +137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func ask(_ image: CGImage, scale: CGFloat, question: String, near region: CGRect) {
         guard let png = ImageFile.png(image, scale: scale) else { return alert(AIError.badImage) }
-        let session = pool.new(capture: png)
-        let window = chatWindow(session, title: question)
-
-        // Beside the captured area if there is room, otherwise wherever it fits.
-        let area = (NSScreen.screens.first { $0.frame.intersects(region) } ?? .main)?.visibleFrame ?? region
-        var frame = window.frame
-        frame.origin.x = region.maxX + 16 + frame.width <= area.maxX ? region.maxX + 16 : region.minX - 16 - frame.width
-        frame.origin.y = region.maxY - frame.height
-        window.setFrame(Geometry.confine(frame, to: area.insetBy(dx: 10, dy: 10)), display: true)
-        window.makeKeyAndOrderFront(nil)
-        session.send(question)
-    }
-
-    /// Opens a conversation of the history to go on with it.
-    private func resume(_ c: Conversation) {
-        if let open = openChat(c.id) { return open.makeKeyAndOrderFront(nil) }
-        showBelowMenu(chatWindow(pool.session(for: c), title: c.title))
-    }
-
-    /// A conversation without a capture. Pictures can be added to it, as to any other.
-    private func converse() {
-        if let blank, blank.conversation.messages.isEmpty, let open = openChat(blank.conversation.id) { return open.makeKeyAndOrderFront(nil) }
-        let session = pool.new(capture: nil)
-        blank = session
-        let window = chatWindow(session, title: String(localized: "New Conversation"))
-        session.$conversation.map(\.title).first { !$0.isEmpty }.sink { [weak window] in window?.title = $0 }.store(in: &titles)
-        showBelowMenu(window)
-    }
-
-    private func openChat(_ id: UUID) -> NSWindow? { chats.first { $0.identifier?.rawValue == id.uuidString } }
-
-    /// Below the menu it was chosen from.
-    private func showBelowMenu(_ window: NSWindow) {
-        if let area = NSScreen.underPointer?.visibleFrame {
-            var frame = window.frame
-            frame.origin = CGPoint(x: NSEvent.mouseLocation.x - frame.width / 2, y: area.maxY - frame.height)
-            window.setFrame(Geometry.confine(frame, to: area.insetBy(dx: 10, dy: 10)), display: true)
-        }
-        window.makeKeyAndOrderFront(nil)
-    }
-
-    private func chatWindow(_ session: ChatSession, title: String) -> NSWindow {
-        let window = EditablePanel(contentRect: CGRect(x: 0, y: 0, width: 440, height: 560),
-                                   styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel],
-                                   backing: .buffered, defer: false)
-        window.title = title
-        window.identifier = NSUserInterfaceItemIdentifier(session.conversation.id.uuidString)
-        window.level = .floating
-        window.hidesOnDeactivate = false
-        window.isReleasedWhenClosed = false
-        window.collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
-        window.minSize = CGSize(width: 340, height: 320)
-        window.contentViewController = NSHostingController(rootView: ChatView(
-            session: session, settings: settings,
-            takeCapture: { [weak self, weak window] in self?.addCapture(to: session, from: window) },
-            openSettings: { [weak self] in self?.openSettings(tab: 1) }))
-        window.setContentSize(CGSize(width: 440, height: 560))
-        window.delegate = self
-        chats.append(window)
-        return window
+        chats.ask(question, capture: png, near: region)
     }
 
     private func openHistory() {
@@ -230,8 +173,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    func windowWillClose(_ notification: Notification) { chats.removeAll { $0 === notification.object as? NSWindow } }
-
     private func alert(_ error: Error) {
         NSApp.activate()
         NSAlert(error: error).runModal()
@@ -259,7 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 }
 
 /// The floating chat: takes the keyboard without bringing the whole app forward.
-final class EditablePanel: NSPanel {
+class EditablePanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         event.performTextEditing(in: self) || super.performKeyEquivalent(with: event)

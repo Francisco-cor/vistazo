@@ -614,7 +614,7 @@ import Testing
         try Self.picture(of: window.windowNumber, folder.appending(path: name + ".png"))
     }
 
-    private static func picture(of window: Int, _ file: URL) throws {
+    static func picture(of window: Int, _ file: URL) throws {
         // A process may read its own windows without the screen recording permission. The call is
         // no longer in the SDK, so look it up by name.
         typealias Shot = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?

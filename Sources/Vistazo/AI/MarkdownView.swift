@@ -93,22 +93,13 @@ private struct BlockView: View, Equatable {
 private struct CodeView: View {
     let language: String
     let code: String
-    @State private var isCopied = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(verbatim: language)
                 Spacer()
-                Button("Copy code", systemImage: isCopied ? "checkmark" : "doc.on.doc") {
-                    copy(code)
-                    isCopied = true
-                }
-                .buttonStyle(.borderless).labelStyle(.iconOnly).help("Copy code")
-                .task(id: isCopied) {
-                    guard isCopied, (try? await Task.sleep(for: .seconds(1.5))) != nil else { return }
-                    isCopied = false
-                }
+                CopyButton("Copy code") { copy(code) }.labelStyle(.iconOnly).help("Copy code")
             }
             .font(.caption).foregroundStyle(.secondary)
             .padding(.horizontal, 10).padding(.top, 6)
@@ -125,6 +116,14 @@ private struct TableView: View {
     @State private var width: CGFloat = 400
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            grid
+            CopyButton("Copy table") { Markdown.copy(table) }.font(.caption).foregroundStyle(.secondary)
+                .help("Copy the table for documents and spreadsheets. In a text box it is pasted as text.")
+        }
+    }
+
+    private var grid: some View {
         ScrollView(.horizontal) {
             TableLayout(columns: table.columns.count, width: width) {
                 ForEach(Array(table.rows.enumerated()), id: \.offset) { row, cells in

@@ -277,11 +277,7 @@ private struct MessageView: View {
                         Text("\(s.firstWord.formatted(.number.precision(.fractionLength(1)))) s to start · \(Int(s.tokensPerSecond.rounded())) tokens/s · \(s.memoryMB) MB")
                             .help("Time until the first word, writing speed and most memory used. The memory is already free.")
                     }
-                    Button("Copy", systemImage: "doc.on.doc") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(message.text, forType: .string)
-                    }
-                    .buttonStyle(.borderless).labelStyle(.iconOnly).help("Copy answer")
+                    CopyButton("Copy answer") { Markdown.copy(message.text) }.labelStyle(.iconOnly).help("Copy answer")
                 }
                 .font(.caption).foregroundStyle(.secondary)
             }

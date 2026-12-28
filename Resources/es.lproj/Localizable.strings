@@ -241,3 +241,12 @@
 "Extra high" = "Muy alto";
 "Maximum" = "Máximo";
 "The model used all its room to reason and did not get to answer. Try with less reasoning." = "El modelo gastó todo el espacio razonando y no llegó a responder. Prueba con menos razonamiento.";
+
+/* Chat windows */
+"Clear" = "Limpiar";
+"New window" = "Ventana nueva";
+"Start a new conversation in this window (⌘K). This one stays in the history." = "Empieza otra conversación en esta ventana (⌘K). Esta se queda en el historial.";
+"Start a new conversation in this window (⌘K). The history is off, so this one is not kept." = "Empieza otra conversación en esta ventana (⌘K). El historial está desactivado, así que esta no se guarda.";
+"Open another window with a new conversation (⌘N)" = "Abre otra ventana con una conversación nueva (⌘N)";
+"Copy table" = "Copiar tabla";
+"Copy the table for documents and spreadsheets. In a text box it is pasted as text." = "Copia la tabla para documentos y hojas de cálculo. En un cuadro de texto se pega como texto.";

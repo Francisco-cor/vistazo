@@ -53,6 +53,8 @@ final class ChatSession: ObservableObject {
         self.searchKey = searchKey
     }
 
+    /// Nothing was asked, written or added yet.
+    var isBlank: Bool { conversation.messages.isEmpty && image == nil && draft.isEmpty && pending.isEmpty }
     var isAnswering: Bool { partial != nil }
     var canRetry: Bool { !isAnswering && conversation.messages.last?.role == .user }
 

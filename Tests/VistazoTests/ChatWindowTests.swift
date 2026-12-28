@@ -1,0 +1,92 @@
+import AppKit
+import Testing
+@testable import Vistazo
+
+@MainActor @Suite(.serialized) struct ChatWindowTests {
+    private let settings = CanvasTests.settings()
+    private let store = HistoryStore(folder: URL.temporaryDirectory.appending(path: "VistazoTests-\(UUID().uuidString)"))
+
+    private func key(_ c: String, _ window: NSWindow) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                         characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: 0)!
+    }
+
+    @Test func clearingStartsAgainAndKeepsTheConversation() async throws {
+        let chats = ChatWindows(settings: settings, pool: SessionPool(settings: settings, history: store))
+        defer { chats.windows.forEach { $0.close() } }
+        let old = Conversation(messages: [ChatMessage(role: .user, text: "Old question"), ChatMessage(role: .assistant, text: "Answer")], withoutCapture: true)
+        try store.save(old)
+        chats.resume(old)
+        let window = try #require(chats.windows.first)
+        #expect(window.title == "Old question" && !window.session.isBlank)
+        window.setFrame(CGRect(x: 200, y: 200, width: 500, height: 600), display: true)
+        let frame = window.frame
+        #expect(window.performKeyEquivalent(with: key("k", window)))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(chats.windows.count == 1 && window.session.isBlank && window.title != "Old question" && window.frame == frame)
+        #expect(window.firstResponder is NSTextView)
+        #expect(store.conversations.map(\.id) == [old.id] && store.conversations[0].messages.count == 2)
+
+        // It is not in any window now, so it opens in another.
+        chats.resume(old)
+        #expect(chats.windows.count == 2)
+        // The menu brings the empty one; the button always opens another.
+        chats.converse()
+        #expect(chats.windows.count == 2)
+        #expect(window.performKeyEquivalent(with: key("n", window)))
+        #expect(chats.windows.count == 3 && chats.windows[2].session !== window.session && chats.windows[2].session.isBlank)
+        chats.windows[2].close()
+        #expect(chats.windows.count == 2)
+    }
+
+    @Test func tablesKeepTheirFormat() throws {
+        let board = NSPasteboard(name: .init("VistazoTests-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let answer = "# Title\n\n| Quality | **Top** | A\\|B |\n|---|---:|:-:|\n| GA & <b | 2,010 |  |\n| `x` | [web](https://a.com/?a=1&b=2) | 1 |\n\n1. One\n   - Two\n2. [x] Three"
+        guard case .table(let table)? = Markdown.parse(answer).first(where: { if case .table = $0 { true } else { false } }) else { Issue.record("no table"); return }
+        Markdown.copy(table, to: board)
+        #expect(board.string(forType: .tabularText) == "Quality\tTop\tA|B\nGA & <b\t2,010\t\nx\tweb\t1")
+        let source = try #require(board.string(forType: .string))
+        guard case .table(let again)? = Markdown.parse(source).first else { Issue.record("not a table: \(source)"); return }
+        #expect(again.columns == table.columns && Markdown.tabs(again) == Markdown.tabs(table))
+        let html = try #require(board.string(forType: .html))
+        #expect(html.contains("GA &amp; &lt;b</td>") && html.contains("text-align:right") && html.contains("href=\"https://a.com/?a=1&amp;b=2\"") && html.contains("border:1px solid"))
+
+        // What an app that reads RTF, such as TextEdit, gets: real cells.
+        func cells(_ type: NSPasteboard.PasteboardType) throws -> Int {
+            let data = try #require(board.data(forType: type))
+            let text = try #require(type == .rtf ? NSAttributedString(rtf: data, documentAttributes: nil) : NSAttributedString(html: data, documentAttributes: nil))
+            var found: Set<ObjectIdentifier> = []
+            text.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: text.length)) { v, _, _ in
+                (v as? NSParagraphStyle)?.textBlocks.filter { $0 is NSTextTableBlock }.forEach { found.insert(ObjectIdentifier($0)) }
+            }
+            return found.count
+        }
+        #expect(try cells(.rtf) == 9 && cells(.html) == 9)
+
+        Markdown.copy(answer, to: board)
+        #expect(board.string(forType: .string) == answer)
+        let whole = try #require(board.string(forType: .html))
+        #expect(whole.contains("<h1>Title</h1>") && whole.contains("<ol><li>One<ul><li>Two</li></ul></li><li>☑ Three</li></ol>"))
+        #expect(try cells(.rtf) == 9)
+    }
+
+    /// VISTAZO_SNAPSHOTS=folder swift test --filter windowSnapshot
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] != nil))
+    func windowSnapshot() async throws {
+        let folder = URL(filePath: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"]!)
+        let chats = ChatWindows(settings: settings, pool: SessionPool(settings: settings, history: store))
+        defer { chats.windows.forEach { $0.close() } }
+        let c = Conversation(messages: [ChatMessage(role: .user, text: "¿Puedes sacar la tabla de la imagen con todas sus columnas?"), ChatMessage(role: .assistant, text: "| Calidad | Top | High |\n|---|---|---|\n| GA | 1 | 1 |\n| B | 7 | 3 |", model: settings.currentModel)], withoutCapture: true)
+        try store.save(c)
+        chats.resume(c)
+        try await Task.sleep(for: .milliseconds(900))
+        try CanvasTests.picture(of: chats.windows[0].windowNumber, folder.appending(path: "c-table.png"))
+        chats.windows[0].setContentSize(CGSize(width: 700, height: 400))
+        try await Task.sleep(for: .milliseconds(300))
+        try CanvasTests.picture(of: chats.windows[0].windowNumber, folder.appending(path: "c-wide.png"))
+        _ = chats.windows[0].performKeyEquivalent(with: key("k", chats.windows[0]))
+        try await Task.sleep(for: .milliseconds(600))
+        try CanvasTests.picture(of: chats.windows[0].windowNumber, folder.appending(path: "c-clear.png"))
+    }
+}

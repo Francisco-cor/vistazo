@@ -26,6 +26,10 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
   **ChatGPT plan** by signing in. You choose which of their models
   appear in the menu.
 - **Answers with their format:** tables, nested lists, code to copy and LaTeX formulas, from any model.
+- **Copy with format:** copy a table or a whole answer and paste it in Google Docs, Word or a
+  spreadsheet with its rows and columns. In a text box it is pasted as text.
+- **Several conversations:** in the bar of each window, the eraser (⌘K) starts another one there, and
+  the plus (⌘N) opens another window. What there was stays in the history.
 - **Reasoning at your pace:** in the model menu, the arrow of each model leads to its levels, from
   off to maximum. They start at medium, or at low when there is no medium. More reasoning takes longer
   and costs more. On your Mac it starts switched off in the small models.

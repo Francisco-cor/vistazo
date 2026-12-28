@@ -287,6 +287,19 @@ extension NetworkTests {
         #expect(reloaded.capture(s.conversation.id) == s.captureData)
     }
 
+    /// Its window was cleared or closed.
+    @Test func anAnswerArrivesEvenIfNobodyShowsIt() async throws {
+        FakeServer.reply = { _ in (200, Self.answer) }
+        weak var gone: ChatSession?
+        do {
+            let s = session()
+            gone = s
+            s.send("What is it?")
+        }
+        for _ in 0..<200 where gone != nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(gone == nil && history.conversations.first?.messages.map(\.text) == ["What is it?", "It is a door."])
+    }
+
     @Test func startsWithOnlyText() async throws {
         nonisolated(unsafe) var bodies: [String] = []
         FakeServer.reply = { r in
