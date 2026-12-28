@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Testing
 @testable import Vistazo
 
@@ -114,6 +115,54 @@ import Testing
         // With the last one the section goes away, also from the open menu.
         status.open.close(chats.windows)
         #expect(chats.windows.isEmpty && hosts().map(\.frame.height) == [RecentView.row * 9.5] && status.menu.items.count == items - 2)
+    }
+
+    private func historyWindow(_ pick: HistoryPick, _ pool: SessionPool) -> NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: HistoryView(history: store, settings: settings, pool: pool, openSettings: {}, pick: pick)))
+        window.isReleasedWhenClosed = false
+        window.styleMask.insert(.fullSizeContentView)
+        window.title = "History"
+        window.setContentSize(CGSize(width: 900, height: 600))
+        window.makeKeyAndOrderFront(nil)
+        return window
+    }
+
+    @Test func theHistoryStartsConversations() async throws {
+        defer { try? FileManager.default.removeItem(at: store.folder) }
+        try fill(3)
+        let pool = SessionPool(settings: settings, history: store), pick = HistoryPick()
+        let window = historyWindow(pick, pool)
+        defer { window.close() }
+        pick.selection = [store.conversations[0].id]
+        #expect(!pick.isNew)
+        pick.start(pool)
+        let fresh = try #require(pick.fresh)
+        #expect(pick.isNew && pick.selection.isEmpty && fresh.isBlank)
+        for _ in 0..<150 where !(window.firstResponder is NSTextView) { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(window.firstResponder is NSTextView)
+        // Looking at another one does not lose what was written.
+        fresh.draft = "Not sent"
+        pick.selection = [store.conversations[1].id]
+        pick.start(pool)
+        #expect(pick.fresh === fresh)
+        // Once asked, it is one more of the list, and the plus gives another.
+        try store.save(Conversation(id: fresh.conversation.id, messages: [ChatMessage(role: .user, text: "Asked")], withoutCapture: true))
+        for _ in 0..<150 where pick.isNew { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!pick.isNew && pick.selection == [fresh.conversation.id])
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] != nil))
+    func historySnapshot() async throws {
+        let folder = URL(filePath: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"]!)
+        NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
+        defer { NSApp.appearance = nil; try? FileManager.default.removeItem(at: store.folder) }
+        try fill(6)
+        let pool = SessionPool(settings: settings, history: store), pick = HistoryPick()
+        let window = historyWindow(pick, pool)
+        defer { window.close() }
+        pick.start(pool)
+        try await Task.sleep(for: .seconds(1))
+        try CanvasTests.picture(of: window.windowNumber, folder.appending(path: "h-new.png"))
     }
 
     /// The menu as it opens, with real clicks in it. VISTAZO_SNAPSHOTS=folder swift test --filter statusMenuSnapshot

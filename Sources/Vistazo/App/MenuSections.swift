@@ -195,8 +195,27 @@ struct RecentView: View {
             LazyVStack(spacing: 0) {
                 ForEach(conversations) { c in Row(conversation: c, cover: cover, thumbnails: thumbnails) { choose(c) } }
             }
+            .background(PlainScroller())
         }
         .scrollBounceBehavior(.basedOnSize)
+    }
+
+    /// The menu already has a background, so the bar goes without its own.
+    private struct PlainScroller: NSViewRepresentable {
+        final class Knob: NSScroller {
+            override class var isCompatibleWithOverlayScrollers: Bool { true }
+            override func draw(_ dirtyRect: NSRect) { drawKnob() }
+            override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
+        }
+        final class Finder: NSView {
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
+                guard let scroll = enclosingScrollView, !(scroll.verticalScroller is Knob) else { return }
+                scroll.verticalScroller = Knob()
+            }
+        }
+        func makeNSView(context: Context) -> Finder { Finder() }
+        func updateNSView(_ v: Finder, context: Context) {}
     }
 
     private struct Row: View {

@@ -1,5 +1,24 @@
 import SwiftUI
 
+/// What the history window shows: a conversation of the list, or a new one.
+@MainActor
+final class HistoryPick: ObservableObject {
+    @Published var selection: Set<UUID> = [] { didSet { if !selection.isEmpty { isNew = false } } }
+    @Published private(set) var fresh: ChatSession?
+    @Published private(set) var isNew = false
+
+    /// What was written in the last new one, if it was not sent, is still there.
+    func start(_ pool: SessionPool) {
+        if fresh?.conversation.messages.isEmpty != true { fresh = pool.new(capture: nil) }
+        selection = []
+        isNew = true
+    }
+    /// With its first question, the new one takes its place in the list.
+    func follow(_ saved: [UUID]) {
+        if isNew, let id = fresh?.conversation.id, saved.contains(id) { selection = [id] }
+    }
+}
+
 struct HistoryView: View {
     @ObservedObject var history: HistoryStore
     @ObservedObject var settings: AppSettings
@@ -8,7 +27,7 @@ struct HistoryView: View {
     var openSettings: () -> Void
 
     @State private var search = ""
-    @State private var selection: Set<UUID> = []
+    @StateObject var pick = HistoryPick()
     @State private var pendingDelete: Set<UUID> = []
 
     private var days: [(day: Date, items: [Conversation])] {
@@ -17,9 +36,15 @@ struct HistoryView: View {
             .map { ($0.key, $0.value) }.sorted { $0.day > $1.day }
     }
 
+    private var session: ChatSession? {
+        if pick.isNew { return pick.fresh }
+        guard pick.selection.count == 1 else { return nil }
+        return history.conversations.first { pick.selection.contains($0.id) }.map(pool.session)
+    }
+
     var body: some View {
         NavigationSplitView {
-            List(selection: $selection) {
+            List(selection: $pick.selection) {
                 ForEach(days, id: \.day) { day in
                     Section(Self.title(day.day)) {
                         ForEach(day.items) { Row(conversation: $0, history: history).tag($0.id) }
@@ -29,9 +54,20 @@ struct HistoryView: View {
             .contextMenu(forSelectionType: UUID.self) { ids in
                 Button("Delete", role: .destructive) { pendingDelete = ids }.disabled(ids.isEmpty)
             }
-            .onDeleteCommand { pendingDelete = selection }
+            .onDeleteCommand { pendingDelete = pick.selection }
             .searchable(text: $search, placement: .sidebar, prompt: "Search questions and answers")
             .navigationSplitViewColumnWidth(min: 240, ideal: 290)
+            .toolbar {
+                // At the right end of the list.
+                ToolbarItem { Spacer() }
+                ToolbarItem {
+                    Button("New Conversation", systemImage: "plus") {
+                        search = ""
+                        pick.start(pool)
+                    }
+                    .keyboardShortcut("n").help("New conversation (⌘N)")
+                }
+            }
             .overlay {
                 if history.conversations.isEmpty {
                     ContentUnavailableView("No questions yet", systemImage: "sparkles",
@@ -41,22 +77,22 @@ struct HistoryView: View {
                 }
             }
         } detail: {
-            if selection.count == 1, let c = history.conversations.first(where: { selection.contains($0.id) }) {
-                let session = pool.session(for: c)
-                ChatView(session: session, settings: settings, takeCapture: takeCapture.map { take in { take(session) } }, openSettings: openSettings).id(c.id)
+            if let session {
+                ChatView(session: session, settings: settings, takeCapture: takeCapture.map { take in { take(session) } }, openSettings: openSettings).id(session.conversation.id)
             } else {
                 ContentUnavailableView("Choose a conversation", systemImage: "bubble.left.and.text.bubble.right")
             }
         }
         .toolbar {
-            Button("Delete", systemImage: "trash") { pendingDelete = selection }.disabled(selection.isEmpty)
+            Button("Delete", systemImage: "trash") { pendingDelete = pick.selection }.disabled(pick.selection.isEmpty)
         }
+        .onChange(of: history.conversations.map(\.id)) { pick.follow($1) }
         .confirmationDialog("Delete \(pendingDelete.count) conversations?", isPresented: Binding(
             get: { !pendingDelete.isEmpty }, set: { if !$0 { pendingDelete = [] } }
         )) {
             Button("Delete", role: .destructive) {
                 history.delete(pendingDelete)
-                selection.subtract(pendingDelete)
+                pick.selection.subtract(pendingDelete)
                 pendingDelete = []
             }
         } message: { Text("The captures and answers are erased from this Mac. This cannot be undone.") }

@@ -256,3 +256,4 @@
 "Close All" = "Cerrar todas";
 "Close window" = "Cerrar ventana";
 "The conversations stay in the history. Windows with something unsent are left open." = "Las conversaciones quedan en el historial. Las ventanas con algo sin enviar se dejan abiertas.";
+"New conversation (⌘N)" = "Nueva conversación (⌘N)";
