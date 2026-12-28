@@ -168,7 +168,6 @@ struct ChatView: View {
                     .disabled(!session.canAttach)
                     ModelPicker(settings: settings, local: .shared, openSettings: openSettings).fixedSize()
                     SearchToggle(settings: settings, openSettings: openSettings).buttonStyle(.borderless).controlSize(.large)
-                    PlanNotice(settings: settings)
                     Spacer()
                     if session.isAnswering {
                         Button("Stop", systemImage: "stop.fill", action: session.stop)
@@ -295,61 +294,6 @@ private struct MessageView: View {
         case .refused: "The provider's safety filter stopped the answer."
         case .stopped: "The answer was interrupted."
         }
-    }
-}
-
-/// Enough Markdown for chat answers: code blocks, headings, lists and inline styles.
-struct MarkdownView: View {
-    let text: String
-
-    enum Block: Equatable { case text(String), heading(String), code(String) }
-
-    static func parse(_ text: String) -> [Block] {
-        var out: [Block] = [], lines: [String] = [], inCode = false
-        func flush() {
-            let joined = lines.joined(separator: "\n")
-            lines = []
-            if inCode { out.append(.code(joined)) }
-            else if !joined.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                out.append(.text(joined.trimmingCharacters(in: .newlines)))
-            }
-        }
-        for line in text.components(separatedBy: "\n") {
-            if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
-                flush()
-                inCode.toggle()
-            } else if !inCode, let r = line.range(of: "^#{1,6} +", options: .regularExpression) {
-                flush()
-                out.append(.heading(String(line[r.upperBound...])))
-            } else if !inCode, let r = line.range(of: "^\\s*[-*] +", options: .regularExpression) {
-                let indent = line.prefix { $0 == " " }
-                lines.append(indent + "• " + line[r.upperBound...])
-            } else {
-                lines.append(line)
-            }
-        }
-        flush()
-        return out
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            ForEach(Array(Self.parse(text).enumerated()), id: \.offset) { _, block in
-                switch block {
-                case .text(let t): Text(Self.inline(t)).lineSpacing(2)
-                case .heading(let t): Text(Self.inline(t)).font(.headline)
-                case .code(let t):
-                    ScrollView(.horizontal) { Text(t).font(.system(.callout, design: .monospaced)).padding(10) }
-                        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-                }
-            }
-        }
-        .textSelection(.enabled)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private static func inline(_ s: String) -> AttributedString {
-        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
     }
 }
 

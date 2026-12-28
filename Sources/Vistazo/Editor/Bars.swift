@@ -179,7 +179,6 @@ struct ActionsBar: View {
             }
             if model.isAsking {
                 askRow
-                PlanNotice(settings: settings).padding(.bottom, 3)
             }
         }
         .padding(7)
@@ -265,21 +264,6 @@ struct ActionsBar: View {
 
     private func button(_ title: LocalizedStringKey, _ symbol: String, _ action: EditorAction) -> some View {
         Button { model.perform(action) } label: { label(title, symbol) }.buttonStyle(BarButtonStyle())
-    }
-}
-
-/// Shown whenever a question would use the allowance of the ChatGPT plan.
-struct PlanNotice: View {
-    @ObservedObject var settings: AppSettings
-
-    var body: some View {
-        if settings.currentModel?.provider == .chatgpt {
-            HStack(spacing: 6) {
-                Text("Using ChatGPT plan").foregroundStyle(.secondary)
-                Link("Manage usage", destination: ChatGPTAccount.usagePage)
-            }
-            .font(.caption)
-        }
     }
 }
 

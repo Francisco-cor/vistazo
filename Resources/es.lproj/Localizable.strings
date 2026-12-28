@@ -226,3 +226,6 @@
 "You reached the limit of your Brave Search account." = "Has llegado al límite de tu cuenta de Brave Search.";
 "Brave Search could not answer." = "Brave Search no ha podido responder.";
 "There is no Brave Search key. Add it in Settings." = "No hay ninguna clave de Brave Search. Añádela en Ajustes.";
+
+/* Answers */
+"Copy code" = "Copiar código";

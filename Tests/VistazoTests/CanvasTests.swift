@@ -435,6 +435,32 @@ import Testing
         found.messages[1].sources = [WebSource("https://bun.sh/blog", title: "Bun", number: 1)!, WebSource("https://en.wikipedia.org/wiki/Bun", title: "Bun", number: 3)!]
         try await shoot(ChatView(session: ChatSession(conversation: found, captureData: nil, isSaved: true, settings: settings, history: store), settings: settings, takeCapture: {}, openSettings: {}).frame(width: 440, height: 400), folder, "4-search")
         try await shoot(Form { SearchSection(settings: settings) }.formStyle(.grouped).frame(width: 580, height: 260), folder, "9-search")
+        _ = mathFonts
+        var rich = c
+        rich.id = UUID()
+        rich.messages[1].text = """
+        ## Para tu Mac de 16 GB
+
+        | Modelo | Para qué lo probaría | Formato y tamaño |
+        |---|---|---|
+        | **MiniCPM5-2B** | Programación y tareas con herramientas; el más interesante. | **GGUF Q4_K_M: 1,56 GB**. También en MLX. ([huggingface.co](https://huggingface.co/a)) |
+        | **Qwen3.5-4B** | Uso general, código e imágenes. | `MLX 4-bit`: ~2,9 GB |
+
+        1. **Prueba el primero.** Con $n$ capas usa $O(n^2)$ y \\(\\frac{a}{b}\\).
+           - Sin conexión
+           - [x] Con imágenes
+        2. Después el otro
+
+        \\[ x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a} \\]
+
+        > El tamaño no es toda la memoria.
+
+        ```python
+        print("hola")
+        ```
+        """
+        try await shoot(ChatView(session: ChatSession(conversation: rich, captureData: nil, isSaved: true, settings: settings, history: store), settings: settings, takeCapture: {}, openSettings: {}).frame(width: 440, height: 860), folder, "4-rich")
+        try await shoot(ChatView(session: ChatSession(conversation: rich, captureData: nil, isSaved: true, settings: settings, history: store), settings: settings, takeCapture: {}, openSettings: {}).frame(width: 820, height: 700), folder, "4-rich-wide")
         let more = pool.new(capture: capture)
         more.attach(Self.note("Parking 7734"))
         more.attach(Self.note("Second"))

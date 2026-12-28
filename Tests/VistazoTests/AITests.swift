@@ -446,12 +446,6 @@ extension NetworkTests {
 }
 }
 
-@Test func markdownBlocks() {
-    #expect(MarkdownView.parse("## Title\nHello\n- one\n```swift\nlet a = 1\n```\nBye") == [
-        .heading("Title"), .text("Hello\n• one"), .code("let a = 1"), .text("Bye"),
-    ])
-}
-
 /// Every text in the code has a Spanish translation.
 @Test func spanishIsComplete() throws {
     let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

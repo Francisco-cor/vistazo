@@ -25,7 +25,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers"
 cp "$BIN/Vistazo" "$APP/Contents/MacOS/"
 cp "$BIN/vistazo-ocr" "$APP/Contents/Helpers/"
 cp Resources/Info.plist "$APP/Contents/"
-cp -R Resources/en.lproj Resources/es.lproj "$APP/Contents/Resources/"
+cp -R Resources/en.lproj Resources/es.lproj Resources/mathFonts.bundle "$APP/Contents/Resources/"
 
 if [[ $LOCAL == 1 ]]; then
   scripts/build-local.sh "$PWD/$APP/Contents/Helpers"

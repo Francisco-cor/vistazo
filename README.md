@@ -24,6 +24,7 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 - **Providers:** OpenAI, Anthropic, Google, DeepSeek and OpenCode Go with your own API key, or your
   **ChatGPT plan** by signing in. You choose which of their models
   appear in the menu.
+- **Answers with their format:** tables, nested lists, code to copy and LaTeX formulas, from any model.
 - **Web search:** press the globe next to the model and it can look things up, with links to its
   sources. See [Web search](#web-search).
 - **Models on your Mac:** small vision models, with MLX or llama.cpp. Download them from the model
@@ -221,4 +222,6 @@ grabación de pantalla. El atajo es ⇧⌘2 y se puede cambiar en los ajustes.
 ## License
 
 [MIT](LICENSE). Vistazo is not affiliated with KDE, OpenAI, Anthropic, Google, DeepSeek or OpenCode.
+`Sources/SwiftMath` is a copy of [SwiftMath](https://github.com/mgriebling/SwiftMath), with [its MIT license](Sources/SwiftMath/LICENSE),
+and uses the Latin Modern Math font, under the [GUST Font License](https://www.gust.org.pl/projects/e-foundry/licenses).
 The headers in `Sources/COnnx/onnxruntime` are from Microsoft, with [their own MIT license](Sources/COnnx/onnxruntime/LICENSE).
