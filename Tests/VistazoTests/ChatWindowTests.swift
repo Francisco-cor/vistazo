@@ -118,11 +118,8 @@ import Testing
     }
 
     private func historyWindow(_ pick: HistoryPick, _ pool: SessionPool) -> NSWindow {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: HistoryView(history: store, settings: settings, pool: pool, openSettings: {}, pick: pick)))
+        let window = HistoryView(history: store, settings: settings, pool: pool, openSettings: {}, pick: pick).window
         window.isReleasedWhenClosed = false
-        window.styleMask.insert(.fullSizeContentView)
-        window.title = "History"
-        window.setContentSize(CGSize(width: 900, height: 600))
         window.makeKeyAndOrderFront(nil)
         return window
     }

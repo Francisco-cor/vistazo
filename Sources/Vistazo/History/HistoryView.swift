@@ -77,11 +77,15 @@ struct HistoryView: View {
                 }
             }
         } detail: {
-            if let session {
-                ChatView(session: session, settings: settings, takeCapture: takeCapture.map { take in { take(session) } }, openSettings: openSettings).id(session.conversation.id)
-            } else {
-                ContentUnavailableView("Choose a conversation", systemImage: "bubble.left.and.text.bubble.right")
+            Group {
+                if let session {
+                    ChatView(session: session, settings: settings, takeCapture: takeCapture.map { take in { take(session) } }, openSettings: openSettings).id(session.conversation.id)
+                } else {
+                    ContentUnavailableView("Choose a conversation", systemImage: "bubble.left.and.text.bubble.right")
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .top) { Divider().frame(maxWidth: .infinity).background(.bar, ignoresSafeAreaEdges: .top) }
         }
         .toolbar {
             Button("Delete", systemImage: "trash") { pendingDelete = pick.selection }.disabled(pick.selection.isEmpty)
@@ -97,6 +101,18 @@ struct HistoryView: View {
             }
         } message: { Text("The captures and answers are erased from this Mac. This cannot be undone.") }
         .frame(minWidth: 720, minHeight: 440)
+    }
+
+    var window: NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: self))
+        window.title = String(localized: "History")
+        window.styleMask.insert(.fullSizeContentView)
+        // The system starts the background of the title two points before the line between the columns,
+        // so the view draws its own.
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.setContentSize(CGSize(width: 900, height: 600))
+        return window
     }
 
     private static func title(_ day: Date) -> String {

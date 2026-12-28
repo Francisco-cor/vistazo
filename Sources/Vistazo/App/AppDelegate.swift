@@ -145,10 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let view = HistoryView(history: history, settings: settings, pool: pool,
                                    takeCapture: { [weak self] in self?.addCapture(to: $0, from: self?.historyWindow) },
                                    openSettings: { [weak self] in self?.openSettings(tab: 1) })
-            let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-            window.title = String(localized: "History")
-            window.styleMask.insert(.fullSizeContentView)
-            window.setContentSize(CGSize(width: 900, height: 600))
+            let window = view.window
             window.center()
             window.setFrameAutosaveName("History")
             historyWindow = window
