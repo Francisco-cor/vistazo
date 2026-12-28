@@ -47,6 +47,8 @@ final class AppSettings: ObservableObject {
     /// What the user chose to extract text with; `ready` says whether it can be used yet.
     @Published var textReader: TextReader { didSet { store(textReader, "textReader") } }
     @Published var modelID: String { didSet { store(modelID, "modelID") } }
+    /// The reasoning the user chose, by the ID of the model.
+    @Published private var efforts: [String: Effort] { didSet { store(efforts, "efforts") } }
     @Published private var states: [String: ProviderState] { didSet { store(states, "providers") } }
 
     private let defaults: UserDefaults
@@ -66,6 +68,7 @@ final class AppSettings: ObservableObject {
         hasSearchKey = load("hasSearchKey", false)
         textReader = load("textReader", .vision)
         modelID = load("modelID", "")
+        efforts = load("efforts", [:])
         states = load("providers", [:])
         // Once each: earlier versions listed old and free models, and had others switched on (1), and
         // some that do not see images (2).
@@ -103,6 +106,16 @@ final class AppSettings: ObservableObject {
     }
     var usableModels: [AIModel] { Provider.allCases.flatMap(models) }
     var currentModel: AIModel? { usableModels.first { $0.id == modelID } ?? usableModels.first }
+
+    /// How much a model will reason; nil when it offers no choice.
+    func effort(of m: AIModel) -> Effort? {
+        efforts[m.id].flatMap { m.levels.contains($0) ? $0 : nil } ?? m.defaultEffort
+    }
+    /// Switches to a model, maybe changing how much it reasons.
+    func choose(_ m: AIModel, effort: Effort? = nil) {
+        modelID = m.id
+        if let effort { efforts[m.id] = effort }
+    }
 
     /// Whether the current model can search: OpenCode Go and the models on this Mac need a key for that.
     var canSearch: Bool { hasSearchKey || currentModel?.provider.searchesTheWeb == true }

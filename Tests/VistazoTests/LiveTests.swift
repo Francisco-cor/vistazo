@@ -34,12 +34,29 @@ import Testing
         for m in provider.suggestedModels { #expect(offered.contains(m.model), "\(m.model) is not in \(offered.sorted())") }
     }
 
+    /// Every level in the menu has to be accepted.
+    @Test(arguments: models.filter { !$0.levels.isEmpty }) func reasonsAtEachLevel(model: AIModel) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for level in model.levels {
+                group.addTask {
+                    var text = "", ended = false
+                    for try await event in AIClient().stream(model, key: Self.key(model.provider)!, messages: [ChatMessage(role: .user, text: "What is 17 times 3? Reply with the number only.")], image: nil, effort: level) {
+                        if case .text(let t) = event { text += t }
+                        if case .end(nil) = event { ended = true }
+                    }
+                    #expect(ended && text.contains("51") && text.count < 20, "\(model.model) \(level): \(text)")
+                }
+            }
+            try await group.waitForAll()
+        }
+    }
+
     @Test(arguments: models) func seesTheCaptureAndRemembersIt(model: AIModel) async throws {
         let image = try #require(ImageFile.attachment(CanvasTests.wallpaper(1200, 800)))
         var messages = [ChatMessage(role: .user, text: "What is the invoice number? Reply with the number only.")]
         for expected in ["118", "252"] {
             var text = "", ended = false
-            for try await event in AIClient().stream(model, key: Self.key(model.provider)!, messages: messages, image: image) {
+            for try await event in AIClient().stream(model, key: Self.key(model.provider)!, messages: messages, image: image, effort: model.defaultEffort) {
                 switch event {
                 case .text(let t): text += t
                 case .end(let notice): ended = true; #expect(notice == nil)
@@ -53,13 +70,13 @@ import Testing
         messages[4].text = "Here is another image. Reply with its number, a space, and the invoice number of the first image."
         let added = [messages[4].id: [try #require(ImageFile.attachment(CanvasTests.note("Parking 7734")))]]
         var text = ""
-        for try await event in AIClient().stream(model, key: Self.key(model.provider)!, messages: messages, image: image, added: added) {
+        for try await event in AIClient().stream(model, key: Self.key(model.provider)!, messages: messages, image: image, added: added, effort: model.defaultEffort) {
             if case .text(let t) = event { text += t }
         }
         #expect(text.contains("7734") && text.contains("118"), "\(model.model): \(text)")
 
         text = ""
-        for try await event in AIClient().stream(model, key: Self.key(model.provider)!, messages: [ChatMessage(role: .user, text: "What is the capital of France? One word.")], image: nil) {
+        for try await event in AIClient().stream(model, key: Self.key(model.provider)!, messages: [ChatMessage(role: .user, text: "What is the capital of France? One word.")], image: nil, effort: model.defaultEffort) {
             if case .text(let t) = event { text += t }
         }
         #expect(text.contains("Paris"), "\(model.model): \(text)")

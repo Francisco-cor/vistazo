@@ -32,6 +32,8 @@ struct LocalModel: Identifiable, Equatable {
     var memory = 8
     /// Whether the `realModels` test, or a shorter one, was run with it.
     var isTested = true
+    /// How much it can reason, from its chat template; empty when it does not.
+    var efforts: [Effort] = []
 
     /// These are under "Get more".
     var isBig: Bool { bytes > 3_000_000_000 }
@@ -60,13 +62,13 @@ struct LocalModel: Identifiable, Equatable {
     static let catalog = [
         LocalModel(id: "LFM3-VL-2B-MLX-4bit", name: "LFM3-VL 2B", engine: .mlx, bytes: 1_609_000_000, sources: [
             .init(repository: "LiquidAI/LFM3-VL-2B-MLX-4bit", revision: "831b59a48ce5185dd1bb3b88bc9ed96df2ec5f7d"),
-        ]),
+        ], efforts: [.off, .on]),
         LocalModel(id: "Ternary-Bonsai-2-2B-mlx-2bit", name: "Ternary Bonsai 2 2B", engine: .mlx, bytes: 1_213_000_000, sources: [
             .init(repository: "prism-ml/Ternary-Bonsai-2-2B-mlx-2bit", revision: "1c6cbae21f8c38830ce337972b46fdae7b18eaaa"),
-        ]),
+        ], efforts: [.off, .on]),
         LocalModel(id: "Ternary-Bonsai-2-4B-mlx-2bit", name: "Ternary Bonsai 2 4B", engine: .mlx, bytes: 1_884_000_000, sources: [
             .init(repository: "prism-ml/Ternary-Bonsai-2-4B-mlx-2bit", revision: "dff2caaa23fa8706164c44c10f1b58feb405f76a"),
-        ]),
+        ], efforts: [.off, .on]),
         // In GGUF because mlx-swift-lm reduces its images to 336 pixels, and then it misreads the text.
         LocalModel(id: "Ministral-3-3B-Instruct-2512-GGUF", name: "Ministral 3 3B", engine: .llama, bytes: 2_595_000_000, sources: [
             .init(repository: "mistralai/Ministral-3-3B-Instruct-2512-GGUF", revision: "eb599d408350ea2bb60452cb86be7c7b2fc28227",
@@ -78,14 +80,14 @@ struct LocalModel: Identifiable, Equatable {
         LocalModel(id: "Ternary-Bonsai-2-9B-gguf", name: "Ternary Bonsai 2 9B", engine: .llama, bytes: 3_180_000_000, sources: [
             .init(repository: "prism-ml/Ternary-Bonsai-2-9B-gguf", revision: "82265ccc78ddaac4700286a35e9badcc32376dd9",
                   files: ["Ternary-Bonsai-2-9B-Q2_0.gguf", "Ternary-Bonsai-2-9B-mmproj-Q8_0.gguf"]),
-        ]),
+        ], efforts: [.off, .on]),
         LocalModel(id: "Qwen3.5-4B-MLX-4bit", name: "Qwen3.5 4B", engine: .mlx, bytes: 3_060_000_000, sources: [
             .init(repository: "mlx-community/Qwen3.5-4B-MLX-4bit", revision: "32f3e8ecf65426fc3306969496342d504bfa13f3"),
-        ], memory: 16),
+        ], memory: 16, efforts: [.off, .on]),
         LocalModel(id: "gemma-4-E4B-it-GGUF", name: "Gemma 4 E4B", engine: .llama, bytes: 5_150_000_000, sources: [
             .init(repository: "ggml-org/gemma-4-E4B-it-GGUF", revision: "8903cb408c7df39cde2ed15fac397e6d7be92951",
                   files: ["gemma-4-E4B-it-Q4_0.gguf", "mmproj-gemma-4-E4B-it-Q8_0.gguf"]),
-        ], memory: 16),
+        ], memory: 16, efforts: [.off, .on]),
         LocalModel(id: "Ministral-3-8B-Instruct-2512-GGUF", name: "Ministral 3 8B", engine: .llama, bytes: 5_660_000_000, sources: [
             .init(repository: "mistralai/Ministral-3-8B-Instruct-2512-GGUF", revision: "0102285ad796bd99af90f58de616092e5630e970",
                   files: ["Ministral-3-8B-Instruct-2512-Q4_K_M.gguf"]),
@@ -95,17 +97,17 @@ struct LocalModel: Identifiable, Equatable {
         LocalModel(id: "Qwen3.5-9B-GGUF", name: "Qwen3.5 9B", engine: .llama, bytes: 6_600_000_000, sources: [
             .init(repository: "unsloth/Qwen3.5-9B-GGUF", revision: "3885219b6810b007914f3a7950a8d1b469d598a5",
                   files: ["Qwen3.5-9B-Q4_K_M.gguf", "mmproj-BF16.gguf"]),
-        ], memory: 16),
+        ], memory: 16, efforts: [.off, .on]),
         // Not run yet: too big for the Mac of the tests. The engine knows the architecture and the
         // vision part of each file, which is what their headers say.
         LocalModel(id: "Ternary-Bonsai-2.5-27B-gguf", name: "Ternary Bonsai 2.5 27B", engine: .llama, bytes: 8_302_000_000, sources: [
             .init(repository: "prism-ml/Ternary-Bonsai-2.5-27B-gguf", revision: "28a7093cc25bc151cc2b284c5570f12ce343fdcf",
                   files: ["Ternary-Bonsai-2.5-27B-Q2_0.gguf", "Ternary-Bonsai-2.5-27B-mmproj-Q8_0.gguf"]),
-        ], memory: 16, isTested: false),
+        ], memory: 16, isTested: false, efforts: [.off, .medium, .xhigh]),
         LocalModel(id: "gemma-4-12B-it-qat-q4_0-gguf", name: "Gemma 4 12B", engine: .llama, bytes: 7_151_000_000, sources: [
             .init(repository: "google/gemma-4-12B-it-qat-q4_0-gguf", revision: "29d097773436b69ff9feafd636ab4cf873786537",
                   files: ["gemma-4-12b-it-qat-q4_0.gguf", "mmproj-gemma-4-12b-it-qat-q4_0.gguf"]),
-        ], memory: 16, isTested: false),
+        ], memory: 16, isTested: false, efforts: [.off, .on]),
         LocalModel(id: "Ministral-3-14B-Instruct-2512-GGUF", name: "Ministral 3 14B", engine: .llama, bytes: 9_119_000_000, sources: [
             .init(repository: "mistralai/Ministral-3-14B-Instruct-2512-GGUF", revision: "74fac473c43357d7fb2671713608183cc72496d0",
                   files: ["Ministral-3-14B-Instruct-2512-Q4_K_M.gguf", "Ministral-3-14B-Instruct-2512-BF16-mmproj.gguf"]),
@@ -113,14 +115,14 @@ struct LocalModel: Identifiable, Equatable {
         LocalModel(id: "gemma-4-26B-A4B-it-qat-q4_0-gguf", name: "Gemma 4 26B A4B", engine: .llama, bytes: 15_634_000_000, sources: [
             .init(repository: "google/gemma-4-26B-A4B-it-qat-q4_0-gguf", revision: "d1c082be9cf3c8a514acf63b8761f4b41935842e",
                   files: ["gemma-4-26B_q4_0-it.gguf", "gemma-4-26B-it-mmproj.gguf"]),
-        ], memory: 32, isTested: false),
+        ], memory: 32, isTested: false, efforts: [.off, .on]),
         LocalModel(id: "Inkling-2-Mini-GGUF", name: "Inkling 2 Mini", engine: .llama, bytes: 17_252_000_000, sources: [
             .init(repository: "unsloth/Inkling-2-Mini-GGUF", revision: "8078d149286eec7193795413b9e0643da6d11fa1",
                   files: ["Inkling-2-Mini-UD-Q4_K_M.gguf", "mmproj-BF16.gguf"]),
-        ], memory: 32, isTested: false),
+        ], memory: 32, isTested: false, efforts: [.low, .medium, .high, .xhigh]),
         LocalModel(id: "Qwen3.8-27B-GGUF", name: "Qwen3.8 27B", engine: .llama, bytes: 17_495_000_000, sources: [
             .init(repository: "unsloth/Qwen3.8-27B-GGUF", revision: "4af51b3542f775b0a8e4b310bfb3f17e01c306c9",
                   files: ["Qwen3.8-27B-UD-Q4_K_M.gguf", "mmproj-BF16.gguf"]),
-        ], memory: 32, isTested: false),
+        ], memory: 32, isTested: false, efforts: [.off, .low, .medium, .xhigh]),
     ]
 }

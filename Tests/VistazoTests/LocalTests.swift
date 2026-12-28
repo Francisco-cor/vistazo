@@ -127,6 +127,31 @@ import Testing
     }
 }
 
+extension LocalRunnerTests {
+    /// The same, reasoning first: nothing of it can be in the answer.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_LOCAL_HELPER"] != nil), arguments: LocalModel.catalog.filter { m in
+        !m.efforts.isEmpty && (ProcessInfo.processInfo.environment["VISTAZO_LIVE_MODEL"].map { $0 == m.id } ?? true)
+    })
+    func realModelsReason(item: LocalModel) async throws {
+        let env = ProcessInfo.processInfo.environment
+        var r = LocalRunner(helper: URL(filePath: env["VISTAZO_LOCAL_HELPER"]!), folder: URL(filePath: env["VISTAZO_LOCAL_MODELS"]!))
+        if let root = env["VISTAZO_LLAMA_ROOT"] { r.llama.root = URL(filePath: root) }
+        let image = try #require(await ImageFile.attachment(CanvasTests.wallpaper(1200, 800)))
+        let level = item.efforts.first { $0 != .off }!
+        var text = "", stats: LocalStats?, notice: ChatMessage.Notice?
+        for try await event in r.stream(item.model, messages: [ChatMessage(role: .user, text: "What is the invoice number? Reply with the number only.")], image: image, effort: level) {
+            switch event {
+            case .text(let t): text += t
+            case .stats(let s): stats = s
+            case .end(let n): notice = n
+            default: break
+            }
+        }
+        print(item.name, level, text, stats as Any)
+        #expect(text.contains("118") && text.count < 200 && !text.contains("think") && notice == nil, "\(item.name): \(text)")
+    }
+}
+
 @Test func theFirstModelsFitInASmallMac() {
     #expect(LocalModel.catalog.filter { !$0.isBig }.allSatisfy { $0.memory == 8 })
     // macOS leaves the GPU about two thirds of the memory, and the pictures need some too.

@@ -42,6 +42,8 @@ struct LocalRunner {
         var messages: [Message]
         /// A whole screen would take LFM3-VL three times longer without this, and it reads the same.
         var maxPixels = 1_500_000
+        /// Tokens to spend on reasoning; 0 switches it off.
+        var thinking = 0
     }
     private struct Line: Decodable {
         struct Stats: Decodable {
@@ -53,7 +55,7 @@ struct LocalRunner {
         var done: Stats?
     }
 
-    func stream(_ model: AIModel, messages: [ChatMessage], image: ImageAttachment?, added: AddedImages = [:]) -> AsyncThrowingStream<WireFormat.Event, Error> {
+    func stream(_ model: AIModel, messages: [ChatMessage], image: ImageAttachment?, added: AddedImages = [:], effort: Effort? = nil) -> AsyncThrowingStream<WireFormat.Event, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 await Self.turn.take()
@@ -61,8 +63,8 @@ struct LocalRunner {
                     try Task.checkCancellation()
                     guard let local = (LocalModel.catalog + LocalModel.readers).first(where: { $0.id == model.model }), canRun(local) else { throw AIError.noLocalHelper }
                     switch local.engine {
-                    case .mlx: try await runMLX(local, messages, image, added) { continuation.yield($0) }
-                    case .llama: try await runLlama(local, messages, image, added) { continuation.yield($0) }
+                    case .mlx: try await runMLX(local, messages, image, added, effort ?? .off) { continuation.yield($0) }
+                    case .llama: try await runLlama(local, messages, image, added, effort ?? .off) { continuation.yield($0) }
                     case .onnx: throw AIError.noLocalHelper
                     }
                     continuation.finish()
@@ -74,7 +76,7 @@ struct LocalRunner {
     }
 
     private func runMLX(_ model: LocalModel, _ messages: [ChatMessage], _ image: ImageAttachment?, _ added: AddedImages,
-                     _ yield: (WireFormat.Event) -> Void) async throws {
+                     _ effort: Effort, _ yield: (WireFormat.Event) -> Void) async throws {
         let start = Date.now
         let pictures = URL.temporaryDirectory.appending(path: "Vistazo-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -86,7 +88,7 @@ struct LocalRunner {
             return file.path
         } }
         let question = Question(model: folder.appending(path: model.id).path, instructions: WireFormat.instructions(attached),
-                                messages: zip(messages, paths).map { .init(role: $0.role.rawValue, text: $0.text, images: $1) })
+                                messages: zip(messages, paths).map { .init(role: $0.role.rawValue, text: $0.text, images: $1) }, thinking: effort.localBudget)
 
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = helper
@@ -167,7 +169,7 @@ struct LocalRunner {
     // MARK: llama.cpp
 
     private func runLlama(_ model: LocalModel, _ messages: [ChatMessage], _ image: ImageAttachment?, _ added: AddedImages,
-                          _ yield: (WireFormat.Event) -> Void) async throws {
+                          _ effort: Effort, _ yield: (WireFormat.Event) -> Void) async throws {
         let start = Date.now
         let files = model.sources.flatMap { $0.files ?? [] }.map { folder.appending(path: model.id).appending(path: $0) }
         guard files.count == 2 else { throw AIError.badResponse }
@@ -175,13 +177,14 @@ struct LocalRunner {
         try await llama.install()
         let port = try Self.freePort(), key = UUID().uuidString
         // Each picture takes about 3,000 tokens; more room takes more memory, so only when needed.
-        let context = min(8192 + 3072 * added.values.reduce(0) { $0 + $1.count }, 20480)
+        let context = min(8192 + 3072 * added.values.reduce(0) { $0 + $1.count }, 20480) + effort.localBudget
 
         let process = Process()
         process.executableURL = llama.main
         process.arguments = [
             "-m", files[0].path, "--mmproj", files[1].path, "-ngl", "99", "-c", "\(context)", "-np", "1", "--cache-ram", "0",
-            "--reasoning-budget", "0", "--no-webui", "--offline", "--host", "127.0.0.1", "--port", "\(port)",
+            "--reasoning-budget", "\(effort.localBudget)", "--reasoning-budget-message", "\n\nI have thought enough. Now I will write only the final answer.\n",
+            "--no-webui", "--offline", "--host", "127.0.0.1", "--port", "\(port)",
         ]
         // Other programs on the Mac cannot use the server without the key, nor see it in the arguments.
         process.environment = ["LLAMA_API_KEY": key, "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
@@ -196,7 +199,7 @@ struct LocalRunner {
         let result: Result<Void, Error>
         do {
             try await withTaskCancellationHandler {
-                try await ask(port, key, process, model, files[0], messages, image, added, start, yield)
+                try await ask(port, key, process, model, files[0], messages, image, added, effort, start, yield)
             } onCancel: { process.terminate() }
             result = .success(())
         } catch { result = .failure(error) }
@@ -220,7 +223,7 @@ struct LocalRunner {
     }
 
     private func ask(_ port: UInt16, _ key: String, _ process: Process, _ model: LocalModel, _ weights: URL, _ messages: [ChatMessage],
-                     _ image: ImageAttachment?, _ added: AddedImages, _ start: Date, _ yield: (WireFormat.Event) -> Void) async throws {
+                     _ image: ImageAttachment?, _ added: AddedImages, _ effort: Effort, _ start: Date, _ yield: (WireFormat.Event) -> Void) async throws {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.connectionProxyDictionary = [:]
         configuration.timeoutIntervalForRequest = 300
@@ -238,7 +241,7 @@ struct LocalRunner {
         let request = if let image, LocalModel.readers.contains(model) {
             try WireFormat.reading(model.id, key: key, image: image, base: base)
         } else {
-            try WireFormat.local(model.id, key: key, messages: messages, image: image, added: added, base: base)
+            try WireFormat.local(model.id, key: key, messages: messages, image: image, added: added, effort: effort, base: base)
         }
         let (bytes, response) = try await session.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0

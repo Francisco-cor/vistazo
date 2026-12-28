@@ -15,7 +15,8 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 - **Accept, Save, Save As, Copy, Extract Text** (on-device OCR, with [three to choose from](#extract-text)),
   **Share** or open in Preview.
 - **Ask AI:** pick a model, write a question and press Return. The capture is attached with your
-  drawings, and the answer arrives in a floating window where you can keep asking.
+  drawings, and the answer arrives in a floating window where you can keep asking. While the box is
+  open, every capture starts with the cursor in it.
 - **More images in the same conversation:** take another capture from the answer window, choose
   files, paste them or drag them there. Up to 10 images per conversation. Click one to see it in
   large and, before sending it, to crop it or draw on it.
@@ -25,6 +26,9 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
   **ChatGPT plan** by signing in. You choose which of their models
   appear in the menu.
 - **Answers with their format:** tables, nested lists, code to copy and LaTeX formulas, from any model.
+- **Reasoning at your pace:** in the model menu, the arrow of each model leads to its levels, from
+  off to maximum. They start at medium, or at low when there is no medium. More reasoning takes longer
+  and costs more. On your Mac it starts switched off in the small models.
 - **Web search:** press the globe next to the model and it can look things up, with links to its
   sources. See [Web search](#web-search).
 - **Models on your Mac:** small vision models, with MLX or llama.cpp. Download them from the model

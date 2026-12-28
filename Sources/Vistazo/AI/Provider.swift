@@ -45,18 +45,29 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
     /// Shown before the first refresh; after that the list comes from the provider.
     var suggestedModels: [AIModel] {
         if self == .opencodeGo { return Self.goModels }
-        let list: [(String, String)] = switch self {
-        case .openai, .chatgpt: [("gpt-6.3-astra", "GPT-6.3 Astra"), ("gpt-6.2-sol", "GPT-6.2 Sol"), ("gpt-6.1-terra", "GPT-6.1 Terra"), ("gpt-6-luna", "GPT-6 Luna")]
+        let all = Effort.all
+        // Name and reasoning, from the documentation of each provider.
+        let list: [(String, String, [Effort])] = switch self {
+        case .openai, .chatgpt: [
+            ("gpt-6.3-astra", "GPT-6.3 Astra", all), ("gpt-6.2-sol", "GPT-6.2 Sol", all),
+            ("gpt-6.1-terra", "GPT-6.1 Terra", [.off] + all), ("gpt-6-luna", "GPT-6 Luna", [.off] + all),
+        ]
         // The only DeepSeek model that looks at images.
-        case .deepseek: [("deepseek-flash", "DeepSeek V4.1 Flash")]
+        case .deepseek: [("deepseek-flash", "DeepSeek V4.1 Flash", [.off, .low, .high, .max])]
         case .opencodeGo: []
         // Only what is downloaded.
         case .local: []
-        case .anthropic: [("claude-opus-5-6", "Claude Opus 5.6"), ("claude-fable-5-2", "Claude Fable 5.2"), ("claude-sonnet-5-6", "Claude Sonnet 5.6"), ("claude-haiku-5-5", "Claude Haiku 5.5")]
+        case .anthropic: [
+            ("claude-opus-5-6", "Claude Opus 5.6", all), ("claude-fable-5-2", "Claude Fable 5.2", all),
+            ("claude-sonnet-5-6", "Claude Sonnet 5.6", all), ("claude-haiku-5-5", "Claude Haiku 5.5", [.off] + all),
+        ]
         // Google dropped the 4 from Helium's name.
-        case .google: [("gemini-4-carbon", "Gemini 4 Carbon"), ("gemini-4-neon", "Gemini 4 Neon"), ("gemini-helium", "Gemini Helium"), ("gemini-4-hydrogen", "Gemini 4 Hydrogen")]
+        case .google: [
+            ("gemini-4-carbon", "Gemini 4 Carbon", [.low, .medium, .high]), ("gemini-4-neon", "Gemini 4 Neon", [.low, .medium, .high, .xhigh]),
+            ("gemini-helium", "Gemini Helium", [.minimal, .low, .medium, .high, .xhigh]), ("gemini-4-hydrogen", "Gemini 4 Hydrogen", [.low, .medium, .high, .xhigh]),
+        ]
         }
-        return list.map { AIModel(provider: self, model: $0.0, name: $0.1) }
+        return list.map { AIModel(provider: self, model: $0.0, name: $0.1, efforts: $0.2) }
     }
 
     /// It has its own web search. For the others, Vistazo searches with Brave.
@@ -75,35 +86,35 @@ enum Provider: String, Codable, CaseIterable, Identifiable {
     /// The paid models that see images, of those that https://opencode.ai/go announced on 27 December 2026. "Refresh list" brings
     /// the current ones.
     private static let goModels: [AIModel] = [
-        .init(provider: .opencodeGo, model: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash 1214"),
-        .init(provider: .opencodeGo, model: "grok-4.7", name: "Grok 4.7"),
-        .init(provider: .opencodeGo, model: "glm-5.3-flash", name: "GLM-5.3-Flash"),
-        .init(provider: .opencodeGo, model: "gpt-5.6-luna", name: "GPT-5.6 Luna"),
-        .init(provider: .opencodeGo, model: "gpt-6-luna", name: "GPT-6 Luna"),
-        .init(provider: .opencodeGo, model: "claude-haiku-5-5", name: "Claude Haiku 5.5"),
-        .init(provider: .opencodeGo, model: "kimi-k3", name: "Kimi K3"),
-        .init(provider: .opencodeGo, model: "mimo-v2.6-flash", name: "MiMo-V2.6-Flash"),
-        .init(provider: .opencodeGo, model: "mimo-v2.6-pro", name: "MiMo-V2.6-Pro"),
-        .init(provider: .opencodeGo, model: "minimax-m3", name: "MiniMax-M3"),
-        .init(provider: .opencodeGo, model: "minimax-m3.1-flash", name: "MiniMax M3.1 Flash"),
-        .init(provider: .opencodeGo, model: "qwen3.8-max", name: "Qwen3.8 Max"),
-        .init(provider: .opencodeGo, model: "qwen3.8-flash", name: "Qwen3.8 Flash"),
-        .init(provider: .opencodeGo, model: "qwen3.7-plus", name: "Qwen3.7 Plus"),
-        .init(provider: .opencodeGo, model: "kimi-k3.1-pro", name: "Kimi K3.1 Pro"),
-        .init(provider: .opencodeGo, model: "gemini-4-argon", name: "Gemini 4 Argon"),
-        .init(provider: .opencodeGo, model: "hy4", name: "Hy4"),
-        .init(provider: .opencodeGo, model: "qwen4-max", name: "Qwen4 Max"),
-        .init(provider: .opencodeGo, model: "longcat-2.5", name: "LongCat-2.5"),
-        .init(provider: .opencodeGo, model: "step-5", name: "Step 5"),
-        .init(provider: .opencodeGo, model: "hy4-flash", name: "Hy4.1 flash"),
-        .init(provider: .opencodeGo, model: "glm-5.4", name: "GLM-5.4"),
-        .init(provider: .opencodeGo, model: "minimax-m4", name: "MiniMax M4"),
-        .init(provider: .opencodeGo, model: "muse-ember-1.1", name: "Muse Ember 1.1"),
-        .init(provider: .opencodeGo, model: "deepseek-v4.1-flash-fast", name: "DeepSeek V4.1 Flash 1214 Fast"),
-        .init(provider: .opencodeGo, model: "kimi-k3.1-pro-fast", name: "Kimi K3.1 Pro Fast"),
-        .init(provider: .opencodeGo, model: "kimi-k3.2-flash", name: "Kimi K3.2 Flash"),
-        .init(provider: .opencodeGo, model: "subq-savant-1.4", name: "SubQ Savant 1.4"),
-        .init(provider: .opencodeGo, model: "subq-savant-1.5", name: "SubQ Savant 1.5"),
+        .init(provider: .opencodeGo, model: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash 1214", efforts: [.low, .high, .max]),
+        .init(provider: .opencodeGo, model: "grok-4.7", name: "Grok 4.7", efforts: [.low, .medium, .high, .xhigh]),
+        .init(provider: .opencodeGo, model: "glm-5.3-flash", name: "GLM-5.3-Flash", efforts: [.low, .high, .max]),
+        .init(provider: .opencodeGo, model: "gpt-5.6-luna", name: "GPT-5.6 Luna", efforts: [.off, .low, .medium, .high, .xhigh, .max]),
+        .init(provider: .opencodeGo, model: "gpt-6-luna", name: "GPT-6 Luna", efforts: [.off, .low, .medium, .high, .xhigh, .max]),
+        .init(provider: .opencodeGo, model: "claude-haiku-5-5", name: "Claude Haiku 5.5", efforts: [.off, .low, .medium, .high, .xhigh, .max]),
+        .init(provider: .opencodeGo, model: "kimi-k3", name: "Kimi K3", efforts: [.max]),
+        .init(provider: .opencodeGo, model: "mimo-v2.6-flash", name: "MiMo-V2.6-Flash", efforts: []),
+        .init(provider: .opencodeGo, model: "mimo-v2.6-pro", name: "MiMo-V2.6-Pro", efforts: []),
+        .init(provider: .opencodeGo, model: "minimax-m3", name: "MiniMax-M3", efforts: [.off, .on]),
+        .init(provider: .opencodeGo, model: "minimax-m3.1-flash", name: "MiniMax M3.1 Flash", efforts: [.low, .medium, .high, .xhigh, .max]),
+        .init(provider: .opencodeGo, model: "qwen3.8-max", name: "Qwen3.8 Max", efforts: [.off, .low, .medium, .xhigh]),
+        .init(provider: .opencodeGo, model: "qwen3.8-flash", name: "Qwen3.8 Flash", efforts: [.off, .low, .medium, .xhigh]),
+        .init(provider: .opencodeGo, model: "qwen3.7-plus", name: "Qwen3.7 Plus", efforts: [.off, .on]),
+        .init(provider: .opencodeGo, model: "kimi-k3.1-pro", name: "Kimi K3.1 Pro", efforts: [.low, .high, .max]),
+        .init(provider: .opencodeGo, model: "gemini-4-argon", name: "Gemini 4 Argon", efforts: [.low, .medium, .high]),
+        .init(provider: .opencodeGo, model: "hy4", name: "Hy4", efforts: [.off, .high]),
+        .init(provider: .opencodeGo, model: "qwen4-max", name: "Qwen4 Max", efforts: [.off, .low, .high, .xhigh]),
+        .init(provider: .opencodeGo, model: "longcat-2.5", name: "LongCat-2.5", efforts: [.off, .on]),
+        .init(provider: .opencodeGo, model: "step-5", name: "Step 5", efforts: [.low, .medium, .high, .xhigh, .max]),
+        .init(provider: .opencodeGo, model: "hy4-flash", name: "Hy4.1 flash", efforts: [.off, .high]),
+        .init(provider: .opencodeGo, model: "glm-5.4", name: "GLM-5.4", efforts: [.low, .high, .max]),
+        .init(provider: .opencodeGo, model: "minimax-m4", name: "MiniMax M4", efforts: [.low, .medium, .high, .xhigh, .max]),
+        .init(provider: .opencodeGo, model: "muse-ember-1.1", name: "Muse Ember 1.1", efforts: [.minimal, .low, .medium, .high, .xhigh, .max]),
+        .init(provider: .opencodeGo, model: "deepseek-v4.1-flash-fast", name: "DeepSeek V4.1 Flash 1214 Fast", efforts: [.off, .low, .high, .max]),
+        .init(provider: .opencodeGo, model: "kimi-k3.1-pro-fast", name: "Kimi K3.1 Pro Fast", efforts: [.low, .high, .max]),
+        .init(provider: .opencodeGo, model: "kimi-k3.2-flash", name: "Kimi K3.2 Flash", efforts: [.low, .high, .max]),
+        .init(provider: .opencodeGo, model: "subq-savant-1.4", name: "SubQ Savant 1.4", efforts: [.low, .high, .max]),
+        .init(provider: .opencodeGo, model: "subq-savant-1.5", name: "SubQ Savant 1.5", efforts: [.low, .high, .max]),
     ]
 }
 
@@ -111,6 +122,8 @@ struct AIModel: Codable, Hashable, Identifiable {
     var provider: Provider
     var model: String
     var name: String
+    /// How much it can reason, when the provider's list says it; see `levels`.
+    var efforts: [Effort]?
     var id: String { "\(provider.rawValue)/\(model)" }
 }
 

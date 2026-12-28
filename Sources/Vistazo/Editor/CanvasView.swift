@@ -412,6 +412,12 @@ final class CanvasView: NSView, NSTextViewDelegate {
 
     private var questionHasFocus: Bool { model.isAsking && !isEditingText && window?.firstResponder is NSTextView }
 
+    /// The cursor is in the question, but there is nothing written, so the shortcuts are for the capture.
+    var isAwaitingQuestion: Bool {
+        guard questionHasFocus, let text = window?.firstResponder as? NSTextView else { return false }
+        return text.string.isEmpty && !text.hasMarkedText()
+    }
+
     /// Puts the cursor at the end of the question.
     private func focusQuestion() -> Bool {
         func field(_ v: NSView) -> NSView? {
@@ -472,7 +478,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
     /// Esc closes one thing at a time.
     func escape() {
         if isEditingText { commitText() }
-        else if questionHasFocus { window?.makeFirstResponder(self) }
+        else if questionHasFocus, !isAwaitingQuestion { window?.makeFirstResponder(self) }
         else if model.selectedID != nil { model.select(nil) }
         else { model.perform(.cancel) }
     }

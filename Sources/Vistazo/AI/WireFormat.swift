@@ -31,7 +31,7 @@ enum WireFormat {
     ///
     /// `exchange` is what followed the last question: the searches the model asked for and their results.
     static func chat(_ model: AIModel, key: String, messages: [ChatMessage], image: ImageAttachment?, added: AddedImages = [:],
-                     conversation: UUID = UUID(), search: WebSearch? = nil, exchange: [JSON] = [], base: URL? = nil) throws -> URLRequest {
+                     effort: Effort? = nil, conversation: UUID = UUID(), search: WebSearch? = nil, exchange: [JSON] = [], base: URL? = nil) throws -> URLRequest {
         let base = base ?? model.provider.baseURL
         let pictures = pictures(messages, image, added)
         let body: JSON
@@ -49,6 +49,7 @@ enum WireFormat {
                             "content": content + [["type": m.role == .user ? "input_text" : "output_text", "text": m.text]]]
                 },
             ]
+            if let effort { b["reasoning"] = ["effort": effort.api] }
             if search != nil { b["tools"] = [["type": "web_search"]] }
             body = b
         case .deepseek, .opencodeGo:
@@ -59,12 +60,20 @@ enum WireFormat {
             case .builtIn: b["tools"] = [["type": "deepseek_web_search"]]
             case .brave: b["tools"] = [ToolCalls.tool]
             }
+            switch effort {
+            case nil, .on: break
+            // Go's models that have no levels, and DeepSeek, are switched off this other way.
+            case .off where model.provider == .deepseek || model.levels == [.off, .on]: b["thinking"] = ["type": "disabled"]
+            case let effort?: b["reasoning_effort"] = effort.api
+            }
             body = b
         case .local: throw AIError.noLocalHelper
         case .anthropic:
             path = "v1/messages"
             var b: JSON = [
-                "model": model.model, "system": instructions(pictures, search: search), "stream": true, "max_tokens": 32000,
+                "model": model.model, "system": instructions(pictures, search: search), "stream": true,
+                // The reasoning counts too.
+                "max_tokens": effort.map { $0 >= .xhigh } == true ? 64000 : 32000,
                 "messages": messages.enumerated().map { i, m -> JSON in
                     let content: [JSON] = pictures[i].map {
                         ["type": "image", "source": ["type": "base64", "media_type": $0.mimeType, "data": $0.data.base64EncodedString()]]
@@ -72,6 +81,11 @@ enum WireFormat {
                     return ["role": m.role.rawValue, "content": content + [["type": "text", "text": m.text]]]
                 },
             ]
+            switch effort {
+            case nil, .on: break
+            case .off: b["thinking"] = ["type": "disabled"]
+            case let effort?: b["output_config"] = ["effort": effort.api]
+            }
             if claudeFallback(model.model) { b["fallbacks"] = "default" }
             if search != nil { b["tools"] = [["type": "web_search_20250305", "name": "web_search", "max_uses": BraveSearch.limit]] }
             body = b
@@ -85,6 +99,7 @@ enum WireFormat {
                     return ["role": m.role == .user ? "user" : "model", "parts": parts + [["text": m.text]]]
                 },
             ]
+            if let effort { b["generationConfig"] = ["thinkingConfig": ["thinkingLevel": effort.api]] }
             if search != nil { b["tools"] = [["google_search": [:] as JSON]] }
             body = b
         }
@@ -260,15 +275,21 @@ enum WireFormat {
     }
 
     /// A question for llama.cpp's server on this Mac.
-    static func local(_ model: String, key: String, messages: [ChatMessage], image: ImageAttachment?, added: AddedImages = [:], base: URL) throws -> URLRequest {
+    static func local(_ model: String, key: String, messages: [ChatMessage], image: ImageAttachment?, added: AddedImages = [:], effort: Effort = .off, base: URL) throws -> URLRequest {
         var r = URLRequest(url: base.appending(path: "v1/chat/completions"))
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        r.httpBody = try JSONSerialization.data(withJSONObject: [
-            "model": model, "stream": true, "max_tokens": 1024, "temperature": 0.2, "repeat_penalty": 1.05,
+        var b: JSON = [
+            "model": model, "stream": true, "max_tokens": 1024 + effort.localBudget, "temperature": 0.2, "repeat_penalty": 1.05,
             "chat_template_kwargs": ["enable_thinking": false], "messages": completionMessages(messages, pictures(messages, image, added)),
-        ] as JSON)
+        ]
+        if effort != .off {
+            // What their makers recommend: with less variety they get stuck while they reason.
+            b.merge(["temperature": 1, "top_p": 0.95, "top_k": 20, "min_p": 0, "repeat_penalty": 1]) { $1 }
+            b["chat_template_kwargs"] = effort == .on ? ["enable_thinking": true] : ["enable_thinking": true, "reasoning_effort": effort.api] as JSON
+        }
+        r.httpBody = try JSONSerialization.data(withJSONObject: b)
         return r
     }
 
@@ -350,14 +371,24 @@ enum WireFormat {
                 let input = ((m["cost"] as? JSON)?["text"] as? JSON)?["input"] as? JSON
                 if (input?["price"] as? Double) == 0 || (m["go"] as? JSON)?["training"] as? Bool == true { return nil }
                 guard ((m["modalities"] as? JSON)?["input"] as? [String] ?? []).contains(where: { $0.hasPrefix("image") }) else { return nil }
-                return AIModel(provider: .opencodeGo, model: id, name: m["name"] as? String ?? id)
+                let reasoning = (m["capabilities"] as? JSON)?["reasoning"] as? JSON
+                var efforts = (reasoning?["effort"] as? [String] ?? []).compactMap(Effort.init(api:))
+                if reasoning?["toggle"] as? Bool == true { efforts = [.off] + (efforts.isEmpty ? [.on] : efforts.filter { $0 != .off }) }
+                return AIModel(provider: .opencodeGo, model: id, name: m["name"] as? String ?? id, efforts: efforts)
             }
         case .anthropic:
             guard let list = json["data"] as? [JSON] else { throw AIError.badResponse }
             return list.compactMap { m in
                 guard let id = m["id"] as? String, !isOldClaude(id) else { return nil }
-                let vision = ((m["capabilities"] as? JSON)?["image_input"] as? JSON)?["supported"] as? Bool
-                return vision == false ? nil : AIModel(provider: .anthropic, model: id, name: m["display_name"] as? String ?? id)
+                let can = m["capabilities"] as? JSON
+                func has(_ part: Any?) -> Bool? { (part as? JSON)?["supported"] as? Bool }
+                guard has(can?["image_input"]) != false else { return nil }
+                var efforts: [Effort]?
+                if let effort = can?["effort"] as? JSON {
+                    efforts = Effort.allCases.filter { has(effort[$0.api]) == true }
+                    if has(((can?["thinking"] as? JSON)?["types"] as? JSON)?["disabled"]) == true { efforts?.insert(.off, at: 0) }
+                }
+                return AIModel(provider: .anthropic, model: id, name: m["display_name"] as? String ?? id, efforts: efforts)
             }
         case .google:
             guard let list = json["models"] as? [JSON] else { throw AIError.badResponse }
@@ -394,15 +425,15 @@ struct AIClient {
     var local = LocalRunner()
 
     func stream(_ model: AIModel, key: String, messages: [ChatMessage], image: ImageAttachment?, added: AddedImages = [:],
-                conversation: UUID = UUID(), search: WebSearch? = nil) -> AsyncThrowingStream<WireFormat.Event, Error> {
-        if model.provider == .local, search == nil { return local.stream(model, messages: messages, image: image, added: added) }
+                effort: Effort? = nil, conversation: UUID = UUID(), search: WebSearch? = nil) -> AsyncThrowingStream<WireFormat.Event, Error> {
+        if model.provider == .local, search == nil { return local.stream(model, messages: messages, image: image, added: added, effort: effort) }
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
                     if model.provider == .local, case .brave(let searchKey)? = search {
-                        try await searchThenAsk(model, searchKey, messages, image, added) { continuation.yield($0) }
+                        try await searchThenAsk(model, searchKey, messages, image, added, effort) { continuation.yield($0) }
                     } else {
-                        try await ask(model, key, messages, image, added, conversation, search) { continuation.yield($0) }
+                        try await ask(model, key, messages, image, added, effort, conversation, search) { continuation.yield($0) }
                     }
                     continuation.finish()
                 } catch {
@@ -415,11 +446,11 @@ struct AIClient {
 
     /// The model may answer or, when Vistazo searches for it, ask for a search first.
     private func ask(_ model: AIModel, _ key: String, _ messages: [ChatMessage], _ image: ImageAttachment?, _ added: AddedImages,
-                     _ conversation: UUID, _ search: WebSearch?, _ yield: (WireFormat.Event) -> Void) async throws {
+                     _ effort: Effort?, _ conversation: UUID, _ search: WebSearch?, _ yield: (WireFormat.Event) -> Void) async throws {
         var exchange: [WireFormat.JSON] = [], pages: [BraveSearch.Page] = [], answer = "", searches = 0
         // The last turns are for the models that insist after being told to stop.
         for _ in 0..<(BraveSearch.limit + 3) {
-            let request = try WireFormat.chat(model, key: key, messages: messages, image: image, added: added, conversation: conversation,
+            let request = try WireFormat.chat(model, key: key, messages: messages, image: image, added: added, effort: effort, conversation: conversation,
                                               search: search, exchange: exchange, base: base)
             let (bytes, response) = try await session.bytes(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -428,15 +459,22 @@ struct AIClient {
                 for try await byte in bytes where body.count < 65536 { body.append(byte) }
                 throw Self.httpError(status, body)
             }
-            var end: WireFormat.Event?, calls = ToolCalls()
+            var end: WireFormat.Event?, calls = ToolCalls(), filter = ThinkFilter()
             for try await line in bytes.lines {
                 if case .brave? = search { calls.read(line) }
                 for event in try WireFormat.events(model.provider, line: line) {
                     if case .end = event { end = event; continue }
-                    if case .text(let t) = event { answer += t }
-                    yield(event)
+                    guard case .text(let t) = event, model.provider == .opencodeGo else {
+                        if case .text(let t) = event { answer += t }
+                        yield(event)
+                        continue
+                    }
+                    let shown = filter.read(t)
+                    if !shown.isEmpty { answer += shown; yield(.text(shown)) }
                 }
             }
+            let held = filter.finish()
+            if !held.isEmpty { answer += held; yield(.text(held)) }
             guard let end else { throw AIError.interrupted }
             guard case .brave(let searchKey)? = search, !calls.isEmpty else {
                 BraveSearch.cited(pages, in: answer).forEach { yield(.source($0)) }
@@ -462,7 +500,7 @@ struct AIClient {
 
     /// The models on this Mac get the results with the question.
     private func searchThenAsk(_ model: AIModel, _ key: String, _ messages: [ChatMessage], _ image: ImageAttachment?, _ added: AddedImages,
-                               _ yield: (WireFormat.Event) -> Void) async throws {
+                               _ effort: Effort?, _ yield: (WireFormat.Event) -> Void) async throws {
         let query = BraveSearch.query(messages)
         yield(.searching(query))
         // They have little room, and the capture takes a good part of it.
@@ -481,7 +519,7 @@ struct AIClient {
                 \(messages[last].text)
                 """
         }
-        for try await event in local.stream(model, messages: messages, image: image, added: added) {
+        for try await event in local.stream(model, messages: messages, image: image, added: added, effort: effort) {
             if case .text(let t) = event { answer += t }
             if case .end = event { BraveSearch.cited(pages, in: answer).forEach { yield(.source($0)) } }
             yield(event)

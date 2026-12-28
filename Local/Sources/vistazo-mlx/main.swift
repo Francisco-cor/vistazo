@@ -20,6 +20,8 @@ struct Question: Decodable {
     var maxTokens: Int?
     /// Larger captures are reduced; reading every pixel of a full screen takes too long.
     var maxPixels: Int?
+    /// Tokens to spend on reasoning before the answer; 0 switches it off.
+    var thinking: Int?
 }
 
 struct Line: Encodable {
@@ -78,10 +80,29 @@ func answer(_ q: Question) async throws {
         m.role == "assistant" ? .assistant(m.text) : .user(m.text, images: (m.images ?? []).map { .url(URL(fileURLWithPath: $0)) })
     }
     guard let last = messages.last else { return }
+    let thinking = q.thinking ?? 0
+    var parameters = GenerateParameters(maxTokens: (q.maxTokens ?? 1024) + thinking, temperature: 0.2, repetitionPenalty: 1.05)
+    var components = GenerationComponents()
+    if thinking > 0 {
+        // LFM3 reasons at a low temperature. Bonsai and Qwen get stuck without some variety.
+        if !((config?["model_type"] as? String)?.hasPrefix("lfm") ?? false) {
+            parameters.temperature = 1
+            parameters.topP = 0.95
+            parameters.topK = 20
+            parameters.repetitionPenalty = nil
+        }
+        components = try await model.perform { context in
+            // The end of the reasoning is forced when its tokens run out, so that there is always an answer.
+            try GenerationComponents().applyingThinkingBudget(
+                ThinkingBudgetConfiguration(maximumTokenCount: thinking, minimumAnswerTokenCount: 512, transitionOverride: .init(
+                    beforeEndDelimiter: "\n\nI have thought enough. Now I will write only the final answer.\n", afterEndDelimiter: "\n\n")),
+                reasoning: context.configuration.reasoningConfig ?? QwenReasoningProtocol.tagged, tokenizer: context.tokenizer)
+        }
+    }
     let chat = MLXLMCommon.ChatSession(
         model, instructions: q.instructions, history: Array(messages.dropLast()),
-        generateParameters: GenerateParameters(maxTokens: q.maxTokens ?? 1024, temperature: 0.2, repetitionPenalty: 1.05),
-        processing: .init(maxPixels: q.maxPixels), additionalContext: ["enable_thinking": false])
+        generateParameters: parameters, components: components,
+        processing: .init(maxPixels: q.maxPixels), additionalContext: ["enable_thinking": thinking > 0])
     for try await part in chat.streamDetails(to: [last]) {
         switch part {
         case .chunk(let text): emit(Line(text: text))

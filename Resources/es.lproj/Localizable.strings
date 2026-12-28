@@ -229,3 +229,15 @@
 
 /* Answers */
 "Copy code" = "Copiar código";
+
+/* Reasoning */
+"Reasoning" = "Razonamiento";
+"Off" = "Desactivado";
+"On" = "Activado";
+"Minimal" = "Mínimo";
+"Low" = "Bajo";
+"Medium" = "Medio";
+"High" = "Alto";
+"Extra high" = "Muy alto";
+"Maximum" = "Máximo";
+"The model used all its room to reason and did not get to answer. Try with less reasoning." = "El modelo gastó todo el espacio razonando y no llegó a responder. Prueba con menos razonamiento.";

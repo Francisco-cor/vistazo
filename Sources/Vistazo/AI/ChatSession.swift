@@ -144,7 +144,7 @@ final class ChatSession: ObservableObject {
             return
         }
         partial = ""
-        let messages = conversation.messages
+        let messages = conversation.messages, effort = settings.effort(of: model)
         task = Task {
             var notice: ChatMessage.Notice?, stats: LocalStats?, sources: [WebSource] = [], suggestions: String?
             do {
@@ -152,7 +152,7 @@ final class ChatSession: ObservableObject {
                 let key = try await key(model.provider)
                 let web: WebSearch? = if !settings.webSearch || !settings.canSearch { nil }
                     else if model.provider.searchesTheWeb { .builtIn } else { .brave(key: try searchKey()) }
-                for try await event in client.stream(model, key: key, messages: messages, image: capture, added: added, conversation: conversation.id, search: web) {
+                for try await event in client.stream(model, key: key, messages: messages, image: capture, added: added, effort: effort, conversation: conversation.id, search: web) {
                     switch event {
                     case .text(let t):
                         search = nil
@@ -182,12 +182,15 @@ final class ChatSession: ObservableObject {
 
     func stop() { task?.cancel() }
 
-    private func finish(_ model: AIModel, _ notice: ChatMessage.Notice?, _ stats: LocalStats?, _ sources: [WebSource], _ suggestions: String?) {
+    private func finish(_ asked: AIModel, _ notice: ChatMessage.Notice?, _ stats: LocalStats?, _ sources: [WebSource], _ suggestions: String?) {
         let text = (partial ?? "").trimmingCharacters(in: .newlines)
+        // The history needs to know who answered, not what else it could do.
+        let model = AIModel(provider: asked.provider, model: asked.model, name: asked.name)
         // "Let me look for it" is not an answer.
         let onlySearched = search != nil
         partial = nil
         search = nil
+        if text.isEmpty, notice == .truncated { error = String(localized: "The model used all its room to reason and did not get to answer. Try with less reasoning.") }
         if onlySearched, notice == nil { error = AIError.interrupted.localizedDescription }
         // Keep what arrived even if it was cut short.
         if !text.isEmpty && !onlySearched || notice == .refused {

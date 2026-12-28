@@ -26,13 +26,16 @@ final class OverlayPanel: NSPanel {
         if event.type == .keyDown, event.keyCode == 53, (firstResponder as? NSTextView)?.hasMarkedText() != true {
             return canvas.escape()
         }
+        // Delete and the arrows have nothing to do in an empty question.
+        if event.type == .keyDown, [51, 117, 123, 124, 125, 126].contains(event.keyCode), canvas.isAwaitingQuestion { return canvas.keyDown(with: event) }
         super.sendEvent(event)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.performTextEditing(in: self) { return true }
+        let isWaiting = canvas.isAwaitingQuestion, isPaste = event.charactersIgnoringModifiers?.lowercased() == "v"
+        if !isWaiting || isPaste, event.performTextEditing(in: self) { return true }
         let flags = event.modifierFlags.intersection([.command, .option, .control])
-        if flags == .command, !(firstResponder is NSTextView) || event.keyCode == 36,
+        if flags == .command, !(firstResponder is NSTextView) || isWaiting || event.keyCode == 36,
            let key = event.keyCode == 36 ? "\r" : event.charactersIgnoringModifiers?.lowercased(),
            canvas.command(key, shift: event.modifierFlags.contains(.shift)) { return true }
         return super.performKeyEquivalent(with: event)
@@ -103,7 +106,7 @@ final class CaptureSession {
             let model = EditorModel(capture: capture)
             model.isAttaching = onAttach != nil
             model.isAsking = (settings.showsAsk || asking) && !model.isAttaching
-            model.asksFirst = asking
+            model.asksFirst = model.isAsking
             model.askToggled = { [weak self, weak model] on in
                 self?.settings.showsAsk = on
                 self?.panels.filter { $0.model !== model }.forEach { $0.model.isAsking = on }

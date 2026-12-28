@@ -221,8 +221,8 @@ import Testing
 
         (session, canvas, editor) = try capture()
         try await Task.sleep(for: .milliseconds(400))
-        // Open, but the keyboard is still for the capture until the user writes.
-        #expect(editor.isAsking && canvas.window?.firstResponder === canvas)
+        // Open and with the cursor in it, but the shortcuts are still for the capture until the user writes.
+        #expect(editor.isAsking && canvas.isAwaitingQuestion)
         "Why?".forEach { type(String($0), canvas) }
         try await Task.sleep(for: .milliseconds(100))
         #expect(editor.question == "Why?")
@@ -295,6 +295,90 @@ import Testing
         // Only this time.
         #expect(!settings.showsAsk)
         capture.close()
+    }
+
+    /// The box stays open from one capture to the next, and so does the cursor in it.
+    @Test func anOpenQuestionBoxTakesTheCursorAndLeavesTheKeysToTheCapture() async throws {
+        let settings = Self.settings()
+        settings.showsAsk = true
+        var ended = false
+        let capture = CaptureSession(captures: [model.capture], wholeScreen: false, settings: settings,
+                                     onAsk: { _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
+        let canvas = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible }?.canvas)
+        let window = try #require(canvas.window)
+        func key(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                             characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!
+        }
+        canvas.model.region = CGRect(x: 100, y: 100, width: 300, height: 200)
+        for _ in 0..<50 where !canvas.isAwaitingQuestion { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(canvas.isAwaitingQuestion)
+        // Empty: the arrows move the area and ⌘A takes the whole screen.
+        window.sendEvent(key(124, "\u{F703}"))
+        #expect(canvas.model.region?.minX == 101)
+        #expect(window.performKeyEquivalent(with: key(0, "a", .command)) && canvas.model.region == canvas.model.bounds)
+        // Written: they belong to the text.
+        (window.firstResponder as? NSTextView)?.insertText("Hi", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(!canvas.isAwaitingQuestion)
+        canvas.model.region = CGRect(x: 100, y: 100, width: 300, height: 200)
+        window.sendEvent(key(123, "\u{F702}"))
+        #expect(canvas.model.region?.minX == 100)
+        window.sendEvent(key(53, "\u{1B}"))
+        #expect(!ended && window.firstResponder === canvas)
+        capture.close()
+
+        // With nothing written, Esc closes at once.
+        ended = false
+        let other = CaptureSession(captures: [model.capture], wholeScreen: false, settings: settings,
+                                   onAsk: { _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
+        let second = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible }?.canvas)
+        second.model.region = CGRect(x: 100, y: 100, width: 300, height: 200)
+        for _ in 0..<50 where !second.isAwaitingQuestion { try await Task.sleep(for: .milliseconds(20)) }
+        second.escape()
+        #expect(ended)
+        other.close()
+    }
+
+    /// The real menu, with the pointer over a model.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] != nil))
+    func menuSnapshot() async throws {
+        let folder = URL(filePath: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"]!)
+        let settings = Self.settings()
+        [Provider.openai, .chatgpt, .google, .deepseek].forEach { settings[$0].hasKey = false }
+        settings.modelID = "opencode-go/step-5"
+        let local = LocalModels(settings: settings, offered: LocalModel.catalog, folder: URL.temporaryDirectory.appending(path: "none"), engines: [:])
+        let window = NSWindow(contentRect: CGRect(x: 200, y: 700, width: 500, height: 80), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: HStack {
+            ModelPicker(settings: settings, local: local) {}.fixedSize()
+            Menu("GPT-6.2 Sol") { Button("One") {} }.fixedSize()
+        }.padding())
+        window.level = .floating
+        window.orderFrontRegardless()
+        try await Task.sleep(for: .milliseconds(500))
+        defer { window.orderOut(nil) }
+        try Self.picture(of: window.windowNumber, folder.appending(path: "m-button.png"))
+        func find(_ v: NSView) -> NSPopUpButton? { v as? NSPopUpButton ?? v.subviews.lazy.compactMap(find).first }
+        let button = try #require(find(window.contentView!)), menu = try #require(button.menu)
+        for look in ["light", "dark"] {
+            NSApp.appearance = NSAppearance(named: look == "dark" ? .darkAqua : .aqua)
+            func own() -> [Int] {
+                (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
+                    .filter { $0[kCGWindowOwnerPID as String] as? Int32 == getpid() }.compactMap { $0[kCGWindowNumber as String] as? Int }
+            }
+            let before = Set(own())
+            let timer = Timer(timeInterval: 0.8, repeats: false) { _ in
+                MainActor.assumeIsolated {
+                    if let item = menu.items.first(where: { $0.title == "Claude Haiku 5.5" }) { ModelRow.refresh(menu, highlighted: item) }
+                    RunLoop.current.run(mode: .eventTracking, before: .now + 0.2)
+                    for (i, w) in own().filter({ !before.contains($0) }).enumerated() { try? Self.picture(of: w, folder.appending(path: "m-\(look)-\(i).png")) }
+                    menu.cancelTracking()
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            button.performClick(nil)
+        }
+        NSApp.appearance = nil
     }
 
     @Test func extractingTextShowsHowItGoes() async throws {
@@ -386,6 +470,9 @@ import Testing
     func snapshots() async throws {
         let folder = URL(filePath: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"]!)
         NSApplication.shared.setActivationPolicy(.accessory)
+        // VISTAZO_LOOK=light or dark, instead of the one of the Mac.
+        NSApp.appearance = ProcessInfo.processInfo.environment["VISTAZO_LOOK"].flatMap { NSAppearance(named: $0 == "dark" ? .darkAqua : .aqua) }
+        defer { NSApp.appearance = nil }
         let w = model.bounds.width, h = model.bounds.height
         panel.orderFrontRegardless()
         panel.makeKey()

@@ -23,10 +23,10 @@ final class EditorModel: ObservableObject {
     @Published var isAsking = false
     /// Set while the text is being extracted, and for a moment after.
     @Published var reading: Reading?
-    /// Opening the box by hand puts the cursor in it. When it was already open it does not, so that
-    /// ↩ and ⌘C still work on the capture.
+    /// Opening the box by hand puts the cursor in it.
     var focusesQuestion = false
-    /// Puts the cursor in the question as soon as there is an area.
+    /// Puts the cursor in the question as soon as there is an area. While it is empty, the keys of the
+    /// editor still work; see `CanvasView.isAwaitingQuestion`.
     var asksFirst = false
     /// Called when the user opens or closes the question box.
     var askToggled: (Bool) -> Void = { _ in }

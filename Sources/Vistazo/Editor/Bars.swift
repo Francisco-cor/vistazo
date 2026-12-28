@@ -228,7 +228,7 @@ struct ActionsBar: View {
                     .textFieldStyle(.plain)
                     .lineLimit(1...4)
                     .focused($focused)
-                    .onSubmit(send)
+                    .onSubmit { trimmed.isEmpty ? model.perform(.accept) : send() }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
@@ -297,50 +297,6 @@ struct LocalDownloads: View {
             } else {
                 Button { local.download(item) } label: { Text(verbatim: "\(item.name) · \(item.size)") }
             }
-        }
-    }
-}
-
-/// Menu with the models that are switched on, grouped by provider.
-struct ModelPicker: View {
-    @ObservedObject var settings: AppSettings
-    @ObservedObject var local: LocalModels
-    var openSettings: () -> Void
-
-    var body: some View {
-        HStack(spacing: 6) {
-            menu
-            if let done = local.overallProgress {
-                ProgressView(value: done).progressViewStyle(.circular).controlSize(.small).help("Downloading a model")
-            }
-        }
-    }
-
-    private var menu: some View {
-        Menu {
-            ForEach(Provider.allCases) { provider in
-                let models = settings.models(provider)
-                if !models.isEmpty {
-                    // A long list goes in a submenu, to leave the others at hand.
-                    if models.count > 8 { Menu(provider.name) { items(models) } } else { Section(provider.name) { items(models) } }
-                }
-            }
-            Divider()
-            if !local.notInstalled.isEmpty {
-                Menu("Download a local model") { LocalDownloads(local: local) }
-            }
-            Button("Manage models…", action: openSettings)
-        } label: {
-            Text(settings.currentModel?.name ?? String(localized: "No model"))
-        }
-        .accessibilityLabel("Model")
-    }
-
-    private func items(_ models: [AIModel]) -> some View {
-        ForEach(models) { model in
-            Toggle(model.name, isOn: Binding(
-                get: { settings.currentModel == model }, set: { _ in settings.modelID = model.id }
-            ))
         }
     }
 }
