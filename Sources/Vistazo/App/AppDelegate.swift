@@ -85,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .capture: start()
         case .captureAndAsk: start(asking: true)
         case .newConversation: chats.converse()
+        case .lastRegion: start(reuseRegion: true)
         case .captureScreen: start(wholeScreen: true)
         case .captureLater:
             Task {
@@ -104,7 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         start(attachTo: session) { [weak window] in window?.makeKeyAndOrderFront(nil) }
     }
 
-    private func start(wholeScreen: Bool = false, asking: Bool = false, attachTo session: ChatSession? = nil, onEnd: @escaping () -> Void = {}) {
+    private func start(wholeScreen: Bool = false, reuseRegion: Bool = false, asking: Bool = false, attachTo session: ChatSession? = nil, onEnd: @escaping () -> Void = {}) {
         // Pressing the shortcut again closes the editor.
         if let capture { return capture.close() }
         guard !isStarting else { return }
@@ -121,13 +122,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if session != nil || NSApp.currentEvent?.type == .leftMouseUp { try await Task.sleep(for: .milliseconds(200)) }
                 let displays = try await ScreenCapture.allDisplays()
                 guard !displays.isEmpty else { onEnd(); return NSSound.beep() }
-                edit(displays, wholeScreen: wholeScreen, asking: asking, attachTo: session, onEnd: onEnd)
+                edit(displays, wholeScreen: wholeScreen, reuseRegion: reuseRegion, asking: asking, attachTo: session, onEnd: onEnd)
             } catch { onEnd(); alert(error) }
         }
     }
 
-    private func edit(_ displays: [DisplayCapture], wholeScreen: Bool, asking: Bool = false, attachTo session: ChatSession? = nil, onEnd: @escaping () -> Void = {}) {
-        capture = CaptureSession(captures: displays, wholeScreen: wholeScreen, asking: asking, settings: settings,
+    private func edit(_ displays: [DisplayCapture], wholeScreen: Bool, reuseRegion: Bool = false, asking: Bool = false, attachTo session: ChatSession? = nil, onEnd: @escaping () -> Void = {}) {
+        capture = CaptureSession(captures: displays, wholeScreen: wholeScreen, reuseRegion: reuseRegion, asking: asking, settings: settings,
                                  onAsk: { [weak self] in self?.ask($0, scale: $1, question: $2, near: $3) },
                                  onAttach: session.map { session in { session.attach($0, scale: $1) } },
                                  onSettings: { [weak self] in self?.openSettings(tab: 1) },

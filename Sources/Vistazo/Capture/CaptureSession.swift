@@ -75,6 +75,25 @@ extension NSPasteboard {
     }
 }
 
+/// Coordinates in points relative to the display's upper left. No pixels are retained.
+struct CaptureRegion: Equatable {
+    let display: CGDirectDisplayID
+    let size: CGSize
+    let rect: CGRect
+
+    @MainActor init?(_ model: EditorModel) {
+        guard let id = model.capture.screen.displayID, let region = model.region,
+              !region.isEmpty, model.bounds.contains(region), region != model.bounds else { return nil }
+        display = id
+        size = model.bounds.size
+        rect = region
+    }
+
+    @MainActor func matches(_ model: EditorModel) -> Bool {
+        model.capture.screen.displayID == display && model.bounds.size == size
+    }
+}
+
 /// One capture, from the frozen screen to whatever the user does with it.
 @MainActor
 final class CaptureSession {
@@ -93,7 +112,7 @@ final class CaptureSession {
     var patience = Duration.seconds(3)
 
     /// `asking` opens the question box this time, however the user left it.
-    init(captures: [DisplayCapture], wholeScreen: Bool, asking: Bool = false, settings: AppSettings,
+    init(captures: [DisplayCapture], wholeScreen: Bool, reuseRegion: Bool = false, asking: Bool = false, settings: AppSettings,
          onAsk: @escaping (CGImage, CGFloat, String, CGRect) -> Void, onAttach: ((CGImage, CGFloat) -> Void)? = nil,
          onSettings: @escaping () -> Void, onEnd: @escaping () -> Void) {
         self.settings = settings
@@ -130,6 +149,18 @@ final class CaptureSession {
         first?.panel.makeKey()
         first.map { _ = $0.panel.makeFirstResponder($0.panel.canvas) }
         NSCursor.crosshair.set()
+        if reuseRegion { restoreRegion() }
+    }
+
+    private func restoreRegion() {
+        guard let last = settings.lastRegion, let target = panels.first(where: { last.matches($0.model) }) else {
+            NSSound.beep()
+            return
+        }
+        target.model.activated()
+        target.model.region = last.rect
+        target.panel.makeKey()
+        target.panel.makeFirstResponder(target.panel.canvas)
     }
 
     func close() {
@@ -146,6 +177,7 @@ final class CaptureSession {
     private func extractText(_ image: CGImage, model: EditorModel, screen: NSScreen) {
         guard model.reading == nil, cancelExtraction == nil else { return }
         model.reading = .working
+        let region = CaptureRegion(model)
         let board = board, changeCount = board.changeCount
         let read = Task { [readText] in try await readText(image) }
         let handOver = Task { [weak self, patience] in
@@ -153,6 +185,7 @@ final class CaptureSession {
             guard let self, !Task.isCancelled, !panels.isEmpty else { return }
             // The toast now owns the read. Closing the overlay should not cancel it.
             cancelExtraction = nil
+            if let region { settings.lastRegion = region }
             close()
             Output.waitForText(read, isFirstTime: settings.textReader.ready(.shared) == .vision,
                                board: board, changeCount: changeCount, screen: screen)
@@ -174,6 +207,7 @@ final class CaptureSession {
                 model.reading = nil
                 cancelExtraction = nil
             case .success(let text):
+                if let region { settings.lastRegion = region }
                 guard Output.copyRecognized(text, to: board, ifUnchanged: changeCount, screen: screen) else { return close() }
                 model.reading = .done
                 try? await Task.sleep(for: .seconds(1))
@@ -192,6 +226,7 @@ final class CaptureSession {
     private func perform(_ action: EditorAction, model: EditorModel, panel: OverlayPanel) {
         panel.canvas.commitText()
         switch action {
+        case .reuseRegion: return restoreRegion()
         case .cancel: return close()
         case .openSettings: close(); return onSettings()
         default: break
@@ -199,10 +234,15 @@ final class CaptureSession {
         guard let image = model.render() else { return NSSound.beep() }
         let scale = model.capture.scale, screen = model.capture.screen
 
+        func finish() {
+            if let region = CaptureRegion(model) { settings.lastRegion = region }
+            close()
+        }
+
         func save(copy: Bool = false) {
             do {
                 try Output.save(image, scale: scale, folder: settings.saveFolder, screen: screen)
-                close()
+                finish()
                 if copy { Output.copy(image, scale: scale, screen: screen) }
             } catch {
                 // The overlay sits above modal alerts.
@@ -214,33 +254,35 @@ final class CaptureSession {
         }
 
         switch action {
-        case .cancel, .openSettings: break
+        case .cancel, .openSettings, .reuseRegion: break
         case .accept:
-            if let onAttach { close(); return onAttach(image, scale) }
+            if let onAttach { finish(); return onAttach(image, scale) }
             switch settings.acceptAction {
-            case .copy: close(); Output.copy(image, scale: scale, screen: screen)
+            case .copy: finish(); Output.copy(image, scale: scale, screen: screen)
             case .save: save()
             case .both: save(copy: true)
             }
-        case .copy: close(); Output.copy(image, scale: scale, screen: screen)
+        case .copy: finish(); Output.copy(image, scale: scale, screen: screen)
         case .save: save()
         case .saveAs:
             // The dialog needs the screen; bring the editor back if the user changes their mind.
             panels.forEach { $0.panel.orderOut(nil) }
             if Output.saveAs(image, scale: scale, folder: settings.saveFolder, screen: screen) {
-                close()
+                finish()
             } else {
                 panels.forEach { $0.panel.orderFrontRegardless() }
                 panel.makeKey()
             }
         case .extractText: extractText(image, model: model, screen: screen)
-        case .share: close(); Output.share(image, scale: scale, screen: screen)
-        case .openInPreview: close(); Output.openInPreview(image, scale: scale, screen: screen)
-        case .ask(let question):
+        case .share: finish(); Output.share(image, scale: scale, screen: screen)
+        case .openInPreview: finish(); Output.openInPreview(image, scale: scale, screen: screen)
+        case .pin, .ask:
             let r = model.region ?? model.bounds
             let origin = screen.frame
-            close()
-            onAsk(image, scale, question, CGRect(x: origin.minX + r.minX, y: origin.maxY - r.maxY, width: r.width, height: r.height))
+            finish()
+            let frame = CGRect(x: origin.minX + r.minX, y: origin.maxY - r.maxY, width: r.width, height: r.height)
+            if case .ask(let question) = action { onAsk(image, scale, question, frame) }
+            else { PinnedCaptures.shared.show(image, scale: scale, frame: frame, screen: screen) }
         }
     }
 }

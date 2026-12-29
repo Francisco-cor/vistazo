@@ -4,7 +4,7 @@ import SwiftUI
 /// The menu of the menu bar icon: capture, ask, the open windows, and the latest conversations to go on with.
 @MainActor
 final class StatusMenu: NSObject, NSMenuDelegate {
-    enum Command { case capture, captureAndAsk, newConversation, captureScreen, captureLater, open(Conversation), history, settings }
+    enum Command { case capture, captureAndAsk, newConversation, lastRegion, captureScreen, captureLater, open(Conversation), history, settings }
     static let recentCount = 50
 
     let menu = NSMenu()
@@ -66,6 +66,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
+        if settings.lastRegion != nil {
+            add(String(localized: "Capture Last Area"), "rectangle.dashed.badge.record", .lastRegion)
+        }
         add(String(localized: "Capture Whole Screen"), "display", .captureScreen)
         add(String(localized: "Capture in 3 Seconds"), "timer", .captureLater)
         menu.addItem(.separator())

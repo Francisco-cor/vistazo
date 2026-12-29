@@ -35,6 +35,8 @@ final class AppSettings: ObservableObject {
         var enabled: Set<String>
     }
 
+    // Only coordinates, for the current run of the app.
+    var lastRegion: CaptureRegion?
     @Published var conversationShortcutActive = false
     @Published var shortcut: Shortcut { didSet { store(shortcut, "shortcut") } }
     @Published var acceptAction: AcceptAction { didSet { store(acceptAction, "acceptAction") } }

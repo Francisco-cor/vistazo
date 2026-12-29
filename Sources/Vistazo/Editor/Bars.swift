@@ -163,6 +163,7 @@ struct ActionsBar: View {
                 button("Copy", "doc.on.doc", .copy)
                 extractButton
                 Menu {
+                    Button("Pin Capture (⌘P)", systemImage: "pin") { model.perform(.pin) }
                     Button("Share…") { model.perform(.share) }
                     Button("Open in Preview") { model.perform(.openInPreview) }
                 } label: { label("Export", "square.and.arrow.up") }

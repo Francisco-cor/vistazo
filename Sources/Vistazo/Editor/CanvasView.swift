@@ -10,6 +10,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
     private var watcher: AnyCancellable?
     private let toolsBar: BarHost
     private let actionsBar: BarHost
+    private let canReuseRegion: Bool
     private var hovered: CGRect?
     private var pointer: CGPoint?
     private var editor: NSTextView?
@@ -29,6 +30,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
     init(model: EditorModel, settings: AppSettings, isEmbedded: Bool = false) {
         self.model = model
         self.isEmbedded = isEmbedded
+        canReuseRegion = settings.lastRegion?.matches(model) == true
         toolsBar = BarHost(rootView: AnyView(ToolsBar(model: model)))
         actionsBar = BarHost(rootView: AnyView(ActionsBar(model: model, settings: settings)))
         super.init(frame: model.bounds)
@@ -142,7 +144,9 @@ final class CanvasView: NSView, NSTextViewDelegate {
 
     private func drawHint(_ ctx: CGContext) {
         guard pointer != nil else { return }
-        let text = String(localized: "Drag to select an area · Click to take a window · ⌘A whole screen · Esc to cancel")
+        let text = canReuseRegion
+            ? String(localized: "Drag to select · Click a window · ⌘R last area · ⌘A whole screen · Esc to cancel")
+            : String(localized: "Drag to select an area · Click to take a window · ⌘A whole screen · Esc to cancel")
         drawLabel(text, center: CGPoint(x: bounds.midX, y: bounds.height - 90), in: ctx)
     }
 
@@ -442,6 +446,8 @@ final class CanvasView: NSView, NSTextViewDelegate {
     /// Editor shortcuts with ⌘. Returns false when the key is not one of them.
     func command(_ key: String, shift: Bool) -> Bool {
         switch key {
+        case "r": model.perform(.reuseRegion)
+        case "p": if model.region != nil { model.perform(.pin) }
         case "a": model.region = bounds; model.activated()
         case "z": shift ? model.redo() : model.undo()
         case "c": if model.region != nil { model.perform(.copy) }

@@ -381,6 +381,50 @@ import Testing
         NSApp.appearance = nil
     }
 
+    @Test func pinAndRestoreTheLastArea() async throws {
+        let settings = Self.settings()
+        let pins = PinnedCaptures.shared
+        let count = pins.windows.count
+        defer { Array(pins.windows.dropFirst(count)).forEach { $0.close() } }
+        func start(reuse: Bool = false) -> CaptureSession {
+            CaptureSession(captures: [model.capture], wholeScreen: false, reuseRegion: reuse, settings: settings,
+                           onAsk: { _, _, _, _ in Issue.record("Unexpected send") }, onSettings: {}, onEnd: {})
+        }
+        func active() throws -> CanvasView {
+            try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible }?.canvas)
+        }
+        let region = CGRect(x: 30, y: 40, width: 320, height: 180)
+        let first = start()
+        defer { first.close() }
+        let editor = try active()
+        editor.model.region = region
+        #expect(editor.command("p", shift: false))
+        #expect(settings.lastRegion?.rect == region && pins.windows.count == count + 1)
+        let pinned = try #require(pins.windows.last)
+        #expect(pinned.level == .floating && pinned.isVisible && !pinned.hidesOnDeactivate)
+        #expect(pinned.styleMask.contains(.resizable))
+        if let folder = ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] {
+            try await shoot(pinned, URL(filePath: folder), "pinned")
+        }
+        pinned.close()
+        #expect(pins.windows.count == count)
+
+        let second = start(reuse: true)
+        defer { second.close() }
+        let restored = try active()
+        #expect(restored.model.region == region)
+        restored.model.region = restored.model.bounds
+        #expect(CaptureRegion(restored.model) == nil)
+        restored.model.perform(.cancel)
+        #expect(settings.lastRegion?.rect == region)
+        let third = start()
+        defer { third.close() }
+        let fresh = try active()
+        #expect(fresh.model.region == nil)
+        #expect(fresh.command("r", shift: false))
+        #expect(fresh.model.region == region)
+    }
+
     @Test func failedSaveKeepsEditorOpenForRetry() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

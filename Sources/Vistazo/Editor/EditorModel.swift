@@ -2,7 +2,7 @@ import AppKit
 
 /// What the editor can do with the finished capture.
 enum EditorAction {
-    case accept, cancel, copy, save, saveAs, extractText, share, openInPreview, ask(String), openSettings
+    case accept, cancel, copy, save, saveAs, extractText, pin, reuseRegion, share, openInPreview, ask(String), openSettings
 }
 
 /// State of the editor on one display.
