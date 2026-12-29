@@ -86,6 +86,19 @@ struct ToolsBar: View {
                     tools(Tool.allCases[...])
                 }
             }
+            if model.scan != .idle {
+                Group {
+                    switch model.scan {
+                    case .idle: EmptyView()
+                    case .running: Text("Checking locally…")
+                    case .review: Text("Review black boxes before sharing. Undo with ⌘Z.")
+                    case .noMatches: Text("No matches. Check manually before sharing.")
+                    case .failed: Text("Scan failed. Check the image manually.")
+                    case .changed: Text("Selection or drawing changed. Scan again.")
+                    }
+                }
+                .font(.caption).frame(maxWidth: isNarrow ? 250 : 510).fixedSize(horizontal: false, vertical: true)
+            }
             if let tool = model.styledTool { StyleRow(model: model, tool: tool) }
         }
         .padding(7)
@@ -94,6 +107,10 @@ struct ToolsBar: View {
     }
 
     @ViewBuilder private var history: some View {
+        icon("shield.lefthalf.filled", "Hide sensitive text on this Mac", isOn: model.scan == .running) {
+            model.hideSensitiveText()
+        }
+        .disabled(model.scan == .running || model.reading != nil)
         icon("arrow.uturn.backward", "Undo", action: model.undo).disabled(!model.document.canUndo)
         icon("arrow.uturn.forward", "Redo", action: model.redo).disabled(!model.document.canRedo)
     }
@@ -105,7 +122,7 @@ struct ToolsBar: View {
 
     private func icon(_ symbol: String, _ title: LocalizedStringKey, isOn: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 16, weight: .medium)).frame(width: 36, height: 34)
+            Image(systemName: symbol).font(.system(size: 16, weight: .medium)).frame(width: isNarrow ? 32 : 36, height: 34)
         }
         .buttonStyle(BarButtonStyle(isOn: isOn))
         .help(title)

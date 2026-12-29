@@ -16,9 +16,15 @@ final class EditorModel: ObservableObject {
     /// Called when the user starts working on this display.
     var activated: () -> Void = {}
 
-    @Published var region: CGRect?
+    enum Scan { case idle, running, review, noMatches, failed, changed }
+    @Published private(set) var scan: Scan = .idle
+    @Published var region: CGRect? {
+        didSet { if region != oldValue && scan != .running { scan = .idle } }
+    }
     @Published var tool: Tool = .region { didSet { if tool != .move { selectedID = nil } } }
-    @Published var document = AnnotationDocument()
+    @Published var document = AnnotationDocument() {
+        didSet { if scan != .running { scan = .idle } }
+    }
     @Published var selectedID: UUID?
     @Published var isAsking = false
     /// Set while the text is being extracted, and for a moment after.
@@ -44,7 +50,7 @@ final class EditorModel: ObservableObject {
     @Published var style: InkStyle {
         didSet {
             Self.lastStyle = style
-            guard let id = selectedID, var a = document[id], a.style != style else { return }
+            guard let id = selectedID, var a = document[id], !a.isMask, a.style != style else { return }
             if !styleEditIsOpen { document.checkpoint(); styleEditIsOpen = true }
             a.style = style
             document.replace(a)
@@ -73,7 +79,7 @@ final class EditorModel: ObservableObject {
 
     /// The tool whose options are on show.
     var styledTool: Tool? {
-        if let id = selectedID { return document[id]?.tool }
+        if let id = selectedID { return document[id]?.isMask == true ? nil : document[id]?.tool }
         return tool.drawsAnnotation ? tool : nil
     }
 
@@ -92,7 +98,7 @@ final class EditorModel: ObservableObject {
     func select(_ id: UUID?) {
         selectedID = nil
         styleEditIsOpen = false
-        if let id, let a = document[id] {
+        if let id, let a = document[id], !a.isMask {
             style = a.style
             selectedID = id
         }
@@ -106,5 +112,31 @@ final class EditorModel: ObservableObject {
         document.remove(id)
     }
 
-    func render() -> CGImage? { region.flatMap { renderer.export($0, annotations: document.annotations) } }
+    func hideSensitiveText(detect: @escaping (CGImage) async throws -> [CGRect] = SensitiveText.detect) {
+        guard scan != .running, reading == nil else { return }
+        commit()
+        guard let region, let image = render() else { scan = .failed; return }
+        let original = document.annotations
+        let crop = renderer.pixelRect(region)
+        scan = .running
+        Task { [weak self] in
+            do {
+                let boxes = try await detect(image)
+                guard let self else { return }
+                guard self.region == region, document.annotations == original, !isDragging else {
+                    scan = .changed
+                    return
+                }
+                let masks = boxes.compactMap { SensitiveText.mask($0, crop: crop, scale: self.renderer.scale) }
+                document.addMasks(masks)
+                selectedID = nil
+                scan = masks.isEmpty ? .noMatches : .review
+            } catch { self?.scan = .failed }
+        }
+    }
+
+    func render() -> CGImage? {
+        guard scan != .running else { return nil }
+        return region.flatMap { renderer.export($0, annotations: document.annotations) }
+    }
 }

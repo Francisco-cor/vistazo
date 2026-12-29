@@ -103,7 +103,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
 
     private func drawOverlay(_ ctx: CGContext) {
         var shown = model.document.annotations.filter { $0.id != editedID }
-        if case .draw(let a) = drag { shown.append(a) }
+        if case .draw(let a) = drag { shown.insert(a, at: shown.firstIndex(where: \.isMask) ?? shown.endIndex) }
         shown.forEach { model.renderer.draw($0, in: ctx) }
 
         let focus = model.region ?? hovered

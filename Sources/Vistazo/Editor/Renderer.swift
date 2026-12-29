@@ -24,6 +24,12 @@ final class Renderer {
     func draw(_ a: Annotation, in ctx: CGContext) {
         ctx.saveGState()
         defer { ctx.restoreGState() }
+        if a.isMask {
+            ctx.setShouldAntialias(false)
+            ctx.setFillColor(CGColor(gray: 0, alpha: 1))
+            ctx.fill(a.frame)
+            return
+        }
         ctx.setStrokeColor(a.style.color.cgColor)
         ctx.setFillColor(a.style.color.cgColor)
         ctx.setLineWidth(a.strokeWidth)

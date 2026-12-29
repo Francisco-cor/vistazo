@@ -56,7 +56,7 @@ struct PictureViewer: View {
         model.perform = { [weak model] action in
             switch action {
             case .accept:
-                guard let model else { return }
+                guard let model, model.scan != .running else { return }
                 model.commit()
                 if model.region != model.bounds || !model.document.annotations.isEmpty {
                     guard let edited = model.render() else { return NSSound.beep() }

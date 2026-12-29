@@ -146,3 +146,32 @@ private let green = InkStyle(color: InkColor(red: 0, green: 1, blue: 0), width: 
         #expect(r == CGRect(x: 150, y: 100, width: 50, height: 50))
     }
 }
+
+@Suite struct SensitiveTextTests {
+    @Test func recognizesCommonFormats() {
+        for line in ["Contact: ana+demo@example.com", "Tel. +52 (81) 1234-5678", "4111 1111 1111 1111",
+                     "Contraseña: ejemplo", "API_KEY = demo", "Bearer exampleToken", "DE89 3704 0044 0532 0130 00"] {
+            #expect(SensitiveText.matches(line), "\(line)")
+        }
+        for line in ["Invoice 2026-118", "Total: $125", "Reset your password", "Today at 10:45"] {
+            #expect(!SensitiveText.matches(line), "\(line)")
+        }
+    }
+
+    @Test func opaqueMasksSurviveLaterEffectsAndPngExport() throws {
+        let renderer = Renderer(base: picture(), scale: 2)
+        let area = CGRect(x: 10, y: 5, width: 80, height: 40)
+        let mask = try #require(SensitiveText.mask(CGRect(x: 0.25, y: 0.75, width: 0.25, height: 0.2),
+                                                   crop: renderer.pixelRect(area), scale: 2))
+        var document = AnnotationDocument()
+        document.addMasks([mask])
+        // Overlap the mask while leaving the reference pixels outside the effect.
+        document.add(Annotation(tool: .blur, points: [CGPoint(x: 20, y: 5), CGPoint(x: 60, y: 20)], style: InkStyle()))
+        let rendered = try #require(renderer.export(area, annotations: document.annotations))
+        let png = try #require(ImageFile.png(rendered))
+        let decoded = try #require(ImageFile.load(png))
+        #expect(pixel(decoded, 50, 10) == [0, 0, 0])
+        #expect(pixel(decoded, 50, 70) == [255, 0, 0])
+        #expect(pixel(decoded, 120, 10) == [0, 0, 255])
+    }
+}

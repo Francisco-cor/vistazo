@@ -55,6 +55,7 @@ struct Annotation: Identifiable, Equatable {
     var style: InkStyle
     var text = ""
     var number = 0
+    var isMask = false
 
     var start: CGPoint { points.first ?? .zero }
     var end: CGPoint { points.last ?? .zero }
@@ -163,7 +164,16 @@ struct AnnotationDocument {
         past.append(annotations)
         future.removeAll()
     }
-    mutating func add(_ a: Annotation) { checkpoint(); annotations.append(a) }
+    mutating func add(_ a: Annotation) {
+        checkpoint()
+        // Blur and pixelation sample the original. Keep privacy masks above those effects.
+        annotations.insert(a, at: annotations.firstIndex(where: \.isMask) ?? annotations.endIndex)
+    }
+    mutating func addMasks(_ masks: [Annotation]) {
+        guard !masks.isEmpty else { return }
+        checkpoint()
+        annotations.append(contentsOf: masks)
+    }
     mutating func remove(_ id: UUID) {
         guard self[id] != nil else { return }
         checkpoint()

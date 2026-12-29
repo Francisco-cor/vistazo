@@ -285,3 +285,9 @@
 "Private Conversation" = "Conversación privada";
 "Private conversation" = "Conversación privada";
 "Private conversation. Skip local history for new messages. The selected provider still receives them." = "Conversación privada. Los mensajes nuevos no se guardan en el historial local. El proveedor elegido sigue recibiéndolos.";
+"Hide sensitive text on this Mac" = "Ocultar datos sensibles en este Mac";
+"Checking locally…" = "Analizando en este Mac…";
+"Review black boxes before sharing. Undo with ⌘Z." = "Revisa los recuadros negros antes de compartir. Deshaz con ⌘Z.";
+"No matches. Check manually before sharing." = "Sin coincidencias. Revisa la imagen antes de compartir.";
+"Scan failed. Check the image manually." = "Falló el análisis. Revisa la imagen manualmente.";
+"Selection or drawing changed. Scan again." = "Cambió la selección o el dibujo. Vuelve a analizar.";

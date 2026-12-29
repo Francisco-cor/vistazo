@@ -381,6 +381,30 @@ import Testing
         NSApp.appearance = nil
     }
 
+    @Test func automaticMasksAreOneUndoStepAndBlockEarlyExport() async throws {
+        model.region = CGRect(x: 10, y: 10, width: 300, height: 150)
+        model.hideSensitiveText { _ in
+            [CGRect(x: 0.1, y: 0.1, width: 0.5, height: 0.1), CGRect(x: 0.2, y: 0.7, width: 0.5, height: 0.1)]
+        }
+        #expect(model.scan == .running && model.render() == nil)
+        for _ in 0..<100 where model.scan == .running { await Task.yield() }
+        #expect(model.scan == .review && model.document.annotations.count == 2)
+        #expect(model.document.annotations.allSatisfy { $0.isMask })
+        model.undo()
+        #expect(model.document.annotations.isEmpty)
+        model.redo()
+        #expect(model.document.annotations.count == 2)
+        model.hideSensitiveText { _ in [CGRect(x: 0, y: 0, width: 1, height: 1)] }
+        model.region = model.bounds
+        for _ in 0..<100 where model.scan == .running { await Task.yield() }
+        #expect(model.scan == .changed && model.document.annotations.count == 2)
+    }
+
+    @Test func visionFindsSyntheticAccount() async throws {
+        let lines = try await SensitiveText.detect(Self.wallpaper(1600, 900))
+        #expect(!lines.isEmpty)
+    }
+
     @Test func capturePassesPrivateChoiceBeforeSending() throws {
         var hidden = false
         let capture = CaptureSession(captures: [model.capture], wholeScreen: false, settings: Self.settings(),
