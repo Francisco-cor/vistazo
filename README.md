@@ -9,6 +9,7 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 
 ## What it does
 
+- **⇧⌘1 opens a new, empty chat window** every time, even if another one is already empty.
 - **⇧⌘2 freezes the screen.** Drag an area, click a window, or press ⌘A for the whole screen.
 - **Draw on top:** pen, highlighter, line, arrow, rectangle, ellipse, pixelate, blur, text and
   numbered marks. Everything can be moved, restyled, deleted and undone.
@@ -17,6 +18,20 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 - **Ask AI:** pick a model, write a question and press Return. The capture is attached with your
   drawings, and the answer arrives in a floating window where you can keep asking. While the box is
   open, every capture starts with the cursor in it.
+- **Hide sensitive text:** click the shield in the drawing tools to scan the selection on this
+  Mac. You can also use it when editing a picture before sending it. Check the black boxes before
+  sharing. Move or delete individual boxes with the move tool, or undo the whole scan with ⌘Z.
+- **Private conversation:** use the eye in Ask AI before sending the capture, or click the eye next to
+  the globe in a chat. The window gets a generic title and its menu preview is hidden.
+- **Quick Questions:** use the speech bubble inside the question field to insert a template at the end of your
+  draft. Edit it before sending. Add, change or remove templates in Settings → Quick Questions.
+  Templates are saved in preferences independently of chat history.
+- **Pin a capture:** choose Export → Pin Capture or press ⌘P to float the annotated image above
+  other windows. Drag the title bar, resize the window, adjust opacity or copy the annotated image
+  at full resolution.
+- **Capture Last Area:** choose it in the menu bar, or press ⌘R in the editor. This selects the
+  previous area on a fresh capture. Only its coordinates and display information are kept, until
+  you quit. Full-screen captures and cancelled selections leave the last area unchanged.
 - **More images in the same conversation:** take another capture from the answer window, choose
   files, paste them or drag them there. Up to 10 images per conversation. Click one to see it in
   large and, before sending it, to crop it or draw on it.
@@ -29,17 +44,18 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 - **Copy with format:** copy a table or a whole answer and paste it in Google Docs, Word or a
   spreadsheet with its rows and columns. In a text box it is pasted as text.
 - **Several conversations:** in the bar of each window, the eraser (⌘K) starts another one there, and
-  the plus (⌘N) opens another window. What there was stays in the history.
-  The menu bar icon shows a miniature of each open window, to bring it forward or close it.
+  the plus (⌘N) opens another window. Previously saved messages stay in the history.
+  Use the menu bar icon to switch between open windows or close them. Private chats show an eye
+  with a slash in place of a thumbnail.
 - **Reasoning at your pace:** in the model menu, the arrow of each model leads to its levels, from
   off to maximum. They start at medium, or at low when there is no medium. More reasoning takes longer
   and costs more. On your Mac it starts switched off in the small models.
-- **Web search:** press the globe next to the model and it can look things up, with links to its
+- **Web search:** press the globe and it can look things up, with links to its
   sources. See [Web search](#web-search).
 - **Models on your Mac:** small vision models, with MLX or llama.cpp. Download them from the model
-  menu. They are loaded when you ask and leave the memory when they finish, and nothing leaves the
-  computer.
-- **History:** every question, by day, with its capture. Search it, continue a conversation,
+  menu. They load on demand and release memory when done. With web search enabled, Brave receives
+  your question. The image stays on your Mac.
+- **History:** saved conversations by day, with their captures. Search it, continue a conversation,
   delete it, or have it cleaned up after some days.
 
 | Conversation | History |
@@ -64,7 +80,8 @@ scripts/install.sh   # closes Vistazo, copies it to /Applications and opens it
 
 The first time, Vistazo opens its settings: **allow screen recording**, then reopen the app. You can
 choose another shortcut there. macOS keeps ⇧⌘3 to ⇧⌘6 for its own captures, and its shortcuts win
-over those of any app.
+over those of any app. If macOS, another app or your custom capture shortcut uses ⇧⌘1,
+Vistazo leaves that combination alone and shows it as unavailable in General settings.
 
 The first build takes several minutes because of MLX. `scripts/build-app.sh --no-local` skips it, and
 the app then runs only the GGUF models on the Mac.
@@ -150,8 +167,13 @@ swift test --filter realModels
 
 | Key | Action |
 | --- | --- |
+| ⇧⌘1 | Open a new chat window from any app, if the shortcut is available |
+| ⇧⌘2 | Start a capture from any app (customizable in Settings → General) |
+| ⌘N · ⌘K | In a chat, open another window or start over in the current window |
 | Return, double click | Accept (copy, save or both: you choose in Settings) |
 | ⌘↩ | Ask AI |
+| ⌘P | Pin the selected area in a floating window |
+| ⌘R | Select the last area on its original display |
 | ⌘C · ⌘S · ⇧⌘S | Copy · Save · Save As |
 | ⌘Z · ⇧⌘Z · Delete | Undo · Redo · Delete the selected drawing |
 | Arrows (with ⇧, 10 points) | Move the area or the selected drawing |
@@ -175,7 +197,9 @@ question is searched as you wrote it, so your words go to Brave. The capture doe
 
 ## Extract Text
 
-All of them work on the Mac. Choose one in Settings › Models.
+All three readers run on your Mac. Choose one in Settings → Models. If you copy something else
+while text recognition is running, Vistazo leaves the clipboard alone. Click the notification
+to copy the recognized text.
 
 | | Download | Whole screen on an M1 | Good at |
 | --- | --- | --- | --- |
@@ -203,9 +227,18 @@ swift test --filter realReaders
   and they may come from the capture; with a model on this Mac, they are the ones you wrote.
 - API keys and the ChatGPT session are kept in the macOS keychain.
 - The history is stored unencrypted in `~/Library/Application Support/Vistazo/History`. You can turn
-  it off.
+  it off. Sending a message while history is off keeps the rest of that chat out of the history,
+  even after you turn it back on. Previously saved messages remain. Start a new chat to save again.
 - OpenAI and ChatGPT requests are sent with `store: false`. Claude requests to recent models use Anthropic's
   `fallbacks` option: if a safety filter declines a question, another Claude model may answer it.
+- Private mode affects Vistazo’s local history. Earlier saved turns remain on disk. Once a private
+  turn is added, the rest of the conversation stays out of history. Start another chat to save again.
+  The same provider and web search rules apply. Private mode does not hide your active window or
+  files you export, and does not prevent temporary processing files.
+- The shield runs Apple Vision locally on request. It looks for likely email addresses, phone and
+  account numbers, and some labeled passwords and API keys. It covers entire matching lines with
+  opaque boxes. OCR can miss or misread text, and unrelated numbers may match. Review every image,
+  especially after changing the crop. Add filled rectangles manually where needed.
 - Blurred or pixelated text can sometimes be reconstructed. To hide a password or an account number,
   cover it with a filled rectangle.
 
@@ -213,6 +246,7 @@ swift test --filter realReaders
 
 ```sh
 swift test
+VISTAZO_BENCHMARK=1 swift test --filter PerformanceTests    # synthetic history, image reuse and menu
 swift run Vistazo --demo picture.png                       # the editor over a picture, no permission needed
 VISTAZO_SNAPSHOTS=/some/folder swift test --filter snapshots  # pictures of every window
 ```
@@ -225,8 +259,29 @@ captura. Funciona con tus claves de API (también de DeepSeek y OpenCode Go) con
 o con modelos pequeños en el propio Mac, y guarda un historial de preguntas por día. La interfaz sale
 en español si tu Mac está en español.
 
+Si envías un mensaje con el historial desactivado, el resto de ese chat se queda sin guardar incluso
+si vuelves a activarlo. Se conserva lo guardado antes. Para volver a guardar, inicia otro chat.
+
 Para instalarla, sigue los comandos de [Install](#install). La primera vez hay que permitir la
-grabación de pantalla. El atajo es ⇧⌘2 y se puede cambiar en los ajustes.
+grabación de pantalla. El atajo de captura es ⇧⌘2 y se puede cambiar en los ajustes.
+Si está disponible, ⇧⌘1 abre una conversación vacía en una ventana nueva cada vez que lo pulsas.
+Puedes comprobar su disponibilidad en Ajustes → General.
+
+- El **escudo** del editor usa Vision en el Mac para buscar correos, teléfonos, números de cuenta
+  y algunas credenciales. Cubre las líneas detectadas con recuadros negros. Revisa la captura
+  antes de compartirla porque puede haber errores u omisiones. Deshaz el análisis con ⌘Z.
+- Activa **Conversación privada** con el ojo junto al globo del chat o en el editor de capturas.
+  A partir del primer mensaje privado, el resto del chat queda fuera del historial local. Lo ya
+  guardado se conserva. El proveedor seleccionado sigue recibiendo el contenido que envíes.
+- En **Ajustes → Preguntas rápidas** puedes personalizar las plantillas. El globo de diálogo del
+  campo de texto añade la pregunta al borrador para que puedas revisarla antes de enviarla.
+  Las plantillas se guardan en los ajustes aunque desactives el historial.
+- Si copias algo mientras Vistazo extrae texto, el portapapeles conserva lo último que copiaste.
+  Haz clic en el aviso para copiar el texto reconocido.
+- **⌘P** fija la captura con sus anotaciones en una ventana flotante. Puedes moverla, cambiar su
+  tamaño, ajustar la opacidad y copiar la imagen a resolución completa.
+- **⌘R** recupera la última área en el editor. También puedes elegir **Capturar última área** en
+  el menú de Vistazo. Se usa una captura nueva de la misma pantalla. El encuadre se olvida al salir.
 
 ## License
 
