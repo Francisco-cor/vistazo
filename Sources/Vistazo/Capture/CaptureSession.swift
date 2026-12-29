@@ -98,7 +98,7 @@ struct CaptureRegion: Equatable {
 @MainActor
 final class CaptureSession {
     private let settings: AppSettings
-    private let onAsk: (CGImage, CGFloat, String, CGRect) -> Void
+    private let onAsk: (CGImage, CGFloat, String, CGRect, Bool) -> Void
     private let onAttach: ((CGImage, CGFloat) -> Void)?
     private let onSettings: () -> Void
     private let onEnd: () -> Void
@@ -113,7 +113,7 @@ final class CaptureSession {
 
     /// `asking` opens the question box this time, however the user left it.
     init(captures: [DisplayCapture], wholeScreen: Bool, reuseRegion: Bool = false, asking: Bool = false, settings: AppSettings,
-         onAsk: @escaping (CGImage, CGFloat, String, CGRect) -> Void, onAttach: ((CGImage, CGFloat) -> Void)? = nil,
+         onAsk: @escaping (CGImage, CGFloat, String, CGRect, Bool) -> Void, onAttach: ((CGImage, CGFloat) -> Void)? = nil,
          onSettings: @escaping () -> Void, onEnd: @escaping () -> Void) {
         self.settings = settings
         self.onAsk = onAsk
@@ -130,6 +130,9 @@ final class CaptureSession {
             model.askToggled = { [weak self, weak model] on in
                 self?.settings.showsAsk = on
                 self?.panels.filter { $0.model !== model }.forEach { $0.model.isAsking = on }
+            }
+            model.privacyChanged = { [weak self, weak model] value in
+                self?.panels.filter { $0.model !== model }.forEach { $0.model.privateChat = value }
             }
             let panel = OverlayPanel(model: model, settings: settings)
             model.commit = { [weak panel] in panel?.canvas.commitText() }
@@ -281,7 +284,7 @@ final class CaptureSession {
             let origin = screen.frame
             finish()
             let frame = CGRect(x: origin.minX + r.minX, y: origin.maxY - r.maxY, width: r.width, height: r.height)
-            if case .ask(let question) = action { onAsk(image, scale, question, frame) }
+            if case .ask(let question) = action { onAsk(image, scale, question, frame, model.privateChat || !settings.keepHistory) }
             else { PinnedCaptures.shared.show(image, scale: scale, frame: frame, screen: screen) }
         }
     }

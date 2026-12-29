@@ -18,6 +18,26 @@ struct Shortcut: Codable, Equatable {
     }
 }
 
+struct QuickQuestion: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var title: String
+    var prompt: String
+
+    var isReady: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    static var examples: [QuickQuestion] {
+        [
+            QuickQuestion(title: String(localized: "Summarize"), prompt: String(localized: "Summarize the key points in this capture.")),
+            QuickQuestion(title: String(localized: "Translate"), prompt: String(localized: "Translate the visible text into English, preserving its structure.")),
+            QuickQuestion(title: String(localized: "Explain error"), prompt: String(localized: "Explain this error and suggest how to fix it.")),
+            QuickQuestion(title: String(localized: "Extract table"), prompt: String(localized: "Convert the visible data into a Markdown table."))
+        ]
+    }
+}
+
 enum AcceptAction: String, CaseIterable, Codable, Identifiable {
     case copy, save, both
     var id: String { rawValue }
@@ -37,6 +57,7 @@ final class AppSettings: ObservableObject {
 
     // Only coordinates, for the current run of the app.
     var lastRegion: CaptureRegion?
+    @Published var quickQuestions: [QuickQuestion] { didSet { store(quickQuestions, "quickQuestions") } }
     @Published var conversationShortcutActive = false
     @Published var shortcut: Shortcut { didSet { store(shortcut, "shortcut") } }
     @Published var acceptAction: AcceptAction { didSet { store(acceptAction, "acceptAction") } }
@@ -63,6 +84,7 @@ final class AppSettings: ObservableObject {
         func load<T: Codable>(_ key: String, _ fallback: T) -> T {
             defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) } ?? fallback
         }
+        quickQuestions = load("quickQuestions", QuickQuestion.examples)
         shortcut = load("shortcut", .standard)
         acceptAction = load("acceptAction", .copy)
         saveFolder = load("saveFolder", URL.picturesDirectory.appending(path: "Vistazo"))

@@ -129,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func edit(_ displays: [DisplayCapture], wholeScreen: Bool, reuseRegion: Bool = false, asking: Bool = false, attachTo session: ChatSession? = nil, onEnd: @escaping () -> Void = {}) {
         capture = CaptureSession(captures: displays, wholeScreen: wholeScreen, reuseRegion: reuseRegion, asking: asking, settings: settings,
-                                 onAsk: { [weak self] in self?.ask($0, scale: $1, question: $2, near: $3) },
+                                 onAsk: { [weak self] in self?.ask($0, scale: $1, question: $2, near: $3, privately: $4) },
                                  onAttach: session.map { session in { session.attach($0, scale: $1) } },
                                  onSettings: { [weak self] in self?.openSettings(tab: 1) },
                                  onEnd: { [weak self] in self?.capture = nil; onEnd() })
@@ -145,9 +145,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: Windows
 
-    private func ask(_ image: CGImage, scale: CGFloat, question: String, near region: CGRect) {
+    private func ask(_ image: CGImage, scale: CGFloat, question: String, near region: CGRect, privately: Bool) {
         guard let png = ImageFile.png(image, scale: scale) else { return alert(AIError.badImage) }
-        chats.ask(question, capture: png, near: region)
+        chats.ask(question, capture: png, near: region, privately: privately)
     }
 
     private func openHistory() {

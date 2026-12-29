@@ -224,15 +224,39 @@ struct ActionsBar: View {
         } else {
             HStack(spacing: 8) {
                 ModelPicker(settings: settings, local: .shared) { model.perform(.openSettings) }.fixedSize()
-                SearchToggle(settings: settings) { model.perform(.openSettings) }.buttonStyle(.plain).font(.system(size: 15))
-                TextField("Ask something about this capture…", text: $model.question, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...4)
-                    .focused($focused)
-                    .onSubmit { trimmed.isEmpty ? model.perform(.accept) : send() }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+                HStack(spacing: 2) {
+                    SearchToggle(settings: settings) { model.perform(.openSettings) }
+                        .frame(width: 26, height: 26)
+                    PrivacyButton(active: model.privateChat || !settings.keepHistory, locked: !settings.keepHistory,
+                                  setPrivate: model.setPrivateChat)
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.plain).font(.system(size: 15))
+                HStack(spacing: 7) {
+                    let questions = settings.quickQuestions.filter(\.isReady)
+                    if !questions.isEmpty {
+                        Menu {
+                            ForEach(questions) { quick in
+                                Button { model.insert(quick); focused = true } label: { Text(verbatim: quick.title) }
+                            }
+                        } label: {
+                            Image(systemName: "text.bubble").font(.system(size: 14))
+                                .foregroundStyle(.secondary).frame(width: 20, height: 20)
+                        }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                        .help("Quick Questions")
+                        .accessibilityLabel("Quick Questions")
+                        Divider().frame(height: 15)
+                    }
+                    TextField("Ask something about this capture…", text: $model.question, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .lineLimit(1...4)
+                        .focused($focused)
+                        .onSubmit { trimmed.isEmpty ? model.perform(.accept) : send() }
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
                 Button(action: send) { Image(systemName: "arrow.up.circle.fill").font(.system(size: 22)) }
                     .buttonStyle(.plain)
                     .disabled(trimmed.isEmpty)

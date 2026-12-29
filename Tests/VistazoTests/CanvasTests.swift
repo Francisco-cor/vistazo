@@ -148,7 +148,7 @@ import Testing
 
     @Test func aCaptureCanBeForAnOpenConversation() throws {
         var added: CGImage?, ended = false
-        let capture = CaptureSession(captures: [model.capture], wholeScreen: true, settings: Self.settings(), onAsk: { _, _, _, _ in },
+        let capture = CaptureSession(captures: [model.capture], wholeScreen: true, settings: Self.settings(), onAsk: { _, _, _, _, _ in },
                                      onAttach: { image, _ in added = image }, onSettings: {}, onEnd: { ended = true })
         let overlay = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible })
         #expect(overlay.canvas.command("\r", shift: false))
@@ -203,7 +203,7 @@ import Testing
         var ended = false
         func capture() throws -> (CaptureSession, CanvasView, EditorModel) {
             let s = CaptureSession(captures: [model.capture], wholeScreen: true, settings: AppSettings(defaults: defaults),
-                                   onAsk: { _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
+                                   onAsk: { _, _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
             let canvas = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible }?.canvas)
             return (s, canvas, canvas.model)
         }
@@ -285,7 +285,7 @@ import Testing
     @Test func captureAndAskPutsTheCursorInTheQuestion() async throws {
         let settings = Self.settings()
         let capture = CaptureSession(captures: [model.capture], wholeScreen: false, asking: true, settings: settings,
-                                     onAsk: { _, _, _, _ in }, onSettings: {}, onEnd: {})
+                                     onAsk: { _, _, _, _, _ in }, onSettings: {}, onEnd: {})
         let canvas = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible }?.canvas)
         try await Task.sleep(for: .milliseconds(300))
         #expect(canvas.window?.firstResponder === canvas)
@@ -303,7 +303,7 @@ import Testing
         settings.showsAsk = true
         var ended = false
         let capture = CaptureSession(captures: [model.capture], wholeScreen: false, settings: settings,
-                                     onAsk: { _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
+                                     onAsk: { _, _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
         let canvas = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible }?.canvas)
         let window = try #require(canvas.window)
         func key(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
@@ -330,7 +330,7 @@ import Testing
         // With nothing written, Esc closes at once.
         ended = false
         let other = CaptureSession(captures: [model.capture], wholeScreen: false, settings: settings,
-                                   onAsk: { _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
+                                   onAsk: { _, _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
         let second = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible }?.canvas)
         second.model.region = CGRect(x: 100, y: 100, width: 300, height: 200)
         for _ in 0..<50 where !second.isAwaitingQuestion { try await Task.sleep(for: .milliseconds(20)) }
@@ -381,6 +381,36 @@ import Testing
         NSApp.appearance = nil
     }
 
+    @Test func capturePassesPrivateChoiceBeforeSending() throws {
+        var hidden = false
+        let capture = CaptureSession(captures: [model.capture], wholeScreen: false, settings: Self.settings(),
+                                     onAsk: { _, _, _, _, value in hidden = value }, onSettings: {}, onEnd: {})
+        defer { capture.close() }
+        let editor = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible }?.canvas.model)
+        editor.region = CGRect(x: 10, y: 10, width: 200, height: 120)
+        editor.privateChat = true
+        editor.perform(.ask("Example"))
+        #expect(hidden)
+    }
+
+    @Test func quickQuestionsPersistAndKeepDraft() throws {
+        let suite = "VistazoTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.quickQuestions.count == 4 && settings.quickQuestions.allSatisfy(\.isReady))
+        let quick = QuickQuestion(title: "Check", prompt: "Check the totals.")
+        settings.quickQuestions = [quick]
+        #expect(AppSettings(defaults: defaults).quickQuestions == [quick])
+        model.perform = { _ in Issue.record("A template must never send the capture") }
+        model.question = "In Spanish."
+        model.insert(QuickQuestion(title: " ", prompt: "Ignore"))
+        model.insert(quick)
+        #expect(model.question == "In Spanish.\nCheck the totals.")
+        settings.quickQuestions = []
+        #expect(AppSettings(defaults: defaults).quickQuestions.isEmpty)
+    }
+
     @Test func pinAndRestoreTheLastArea() async throws {
         let settings = Self.settings()
         let pins = PinnedCaptures.shared
@@ -388,7 +418,7 @@ import Testing
         defer { Array(pins.windows.dropFirst(count)).forEach { $0.close() } }
         func start(reuse: Bool = false) -> CaptureSession {
             CaptureSession(captures: [model.capture], wholeScreen: false, reuseRegion: reuse, settings: settings,
-                           onAsk: { _, _, _, _ in Issue.record("Unexpected send") }, onSettings: {}, onEnd: {})
+                           onAsk: { _, _, _, _, _ in Issue.record("Unexpected send") }, onSettings: {}, onEnd: {})
         }
         func active() throws -> CanvasView {
             try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible }?.canvas)
@@ -435,7 +465,7 @@ import Testing
         settings.saveFolder = blocked
         var ended = false, errors = 0
         let capture = CaptureSession(captures: [model.capture], wholeScreen: false, settings: settings,
-                                     onAsk: { _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
+                                     onAsk: { _, _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
         defer { capture.close() }
         capture.showSaveError = { _ in errors += 1 }
         let overlay = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible })
@@ -460,7 +490,7 @@ import Testing
         func start(patience: Duration = .seconds(3), _ read: @escaping (CGImage) async throws -> String) throws -> (CaptureSession, EditorModel, () -> Bool) {
             var ended = false
             let capture = CaptureSession(captures: [model.capture], wholeScreen: false, settings: Self.settings(),
-                                         onAsk: { _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
+                                         onAsk: { _, _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
             capture.readText = read
             capture.board = board
             capture.patience = patience
@@ -529,6 +559,19 @@ import Testing
     }
 
     // MARK: Pictures for the README: VISTAZO_SNAPSHOTS=folder swift test --filter snapshots
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] != nil))
+    func questionBarSnapshot() async throws {
+        let folder = URL(filePath: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"]!)
+        let settings = Self.settings()
+        settings.webSearch = true
+        model.region = CGRect(x: 0, y: 0, width: 600, height: 400)
+        model.isAsking = true
+        try await shoot(ActionsBar(model: model, settings: settings), folder, "ask-bar")
+        model.setPrivateChat(true)
+        model.insert(settings.quickQuestions[0])
+        try await shoot(ActionsBar(model: model, settings: settings), folder, "ask-private")
+    }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] != nil))
     func snapshots() async throws {
@@ -648,7 +691,7 @@ import Testing
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
         let tabs = try #require(window.contentViewController as? NSTabViewController)
-        for i in [0, 1, 2, 0] {
+        for i in [0, 1, 2, 3, 0] {
             tabs.selectedTabViewItemIndex = i
             try await Task.sleep(for: .milliseconds(500))
             let page = try #require(tabs.tabViewItems[i].viewController?.view)

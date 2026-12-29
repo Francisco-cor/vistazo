@@ -486,6 +486,48 @@ private struct ChatGPTSection: View {
     }
 }
 
+struct QuickQuestionSettings: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    ForEach($settings.quickQuestions) { $question in
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                TextField("Menu title", text: $question.title).fontWeight(.medium)
+                                Button("Delete", systemImage: "trash", role: .destructive) {
+                                    let id = question.id
+                                    settings.quickQuestions.removeAll { $0.id == id }
+                                }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                            }
+                            TextField("Question", text: $question.prompt, axis: .vertical)
+                                .lineLimit(2...6)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                } header: {
+                    Text("Quick Questions")
+                } footer: {
+                    SettingFooter("Fill in both fields to show a question in Ask AI. You can edit it before sending.")
+                }
+            }
+            .formStyle(.grouped)
+            Divider()
+            HStack {
+                Button("Add question", systemImage: "plus") {
+                    settings.quickQuestions.insert(QuickQuestion(title: "", prompt: ""), at: 0)
+                }
+                Spacer()
+                if settings.quickQuestions.isEmpty {
+                    Button("Restore examples") { settings.quickQuestions = QuickQuestion.examples }
+                }
+            }.padding()
+        }
+    }
+}
+
 struct HistorySettings: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var history: HistoryStore

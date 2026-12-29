@@ -33,6 +33,12 @@ final class EditorModel: ObservableObject {
     /// The capture is for a conversation that is already open, so accepting adds it there.
     var isAttaching = false
     @Published var question = ""
+    @Published var privateChat = false
+    var privacyChanged: (Bool) -> Void = { _ in }
+    func setPrivateChat(_ value: Bool) {
+        privateChat = value
+        privacyChanged(value)
+    }
     /// True while a drag is in progress; the bars hide so they do not cover the work.
     @Published var isDragging = false
     @Published var style: InkStyle {
@@ -69,6 +75,12 @@ final class EditorModel: ObservableObject {
     var styledTool: Tool? {
         if let id = selectedID { return document[id]?.tool }
         return tool.drawsAnnotation ? tool : nil
+    }
+
+    func insert(_ quick: QuickQuestion) {
+        guard quick.isReady else { return }
+        if !question.isEmpty && !question.hasSuffix("\n") { question += "\n" }
+        question += quick.prompt
     }
 
     func toggleAsking() {
