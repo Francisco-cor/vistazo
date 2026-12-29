@@ -48,10 +48,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.menu = statusMenu.menu
         statusItem = item
 
-        hotKey.action = { [weak self] in self?.start() }
-        hotKey.register(settings.shortcut)
-        watcher = settings.$shortcut.dropFirst().sink { [weak self] shortcut in
-            self?.hotKey.register(shortcut)
+        hotKey.action = { [weak self] command in
+            guard let self else { return }
+            switch command {
+            case .capture: start()
+            case .conversation: chats.newConversation()
+            }
+        }
+        watcher = settings.$shortcut.sink { [weak self] shortcut in
+            guard let self else { return }
+            settings.conversationShortcutActive = hotKey.register(shortcut)
         }
 
         Task {
@@ -160,7 +166,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             settingsWindow = SettingsWindow.make(settings: settings, history: history, onRecording: { [weak self] recording in
                 guard let self else { return }
-                if recording { hotKey.unregister() } else { hotKey.register(settings.shortcut) }
+                if recording { hotKey.unregister() } else { settings.conversationShortcutActive = hotKey.register(settings.shortcut) }
             }, openHistory: { [weak self] in self?.openHistory() })
         }
         if let tab { (settingsWindow?.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = tab }

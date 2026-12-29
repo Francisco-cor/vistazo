@@ -31,7 +31,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         add(String(localized: "Take Capture") + "   " + settings.shortcut.label, "rectangle.dashed", .capture)
         add(String(localized: "Capture and Ask AI"), "sparkles", .captureAndAsk)
-        add(String(localized: "New Conversation"), "square.and.pencil", .newConversation)
+        add(String(localized: "New Conversation") + (settings.conversationShortcutActive ? "   " + Shortcut.conversation.label : ""), "square.and.pencil", .newConversation)
 
         let recent = Array(history.conversations.prefix(Self.recentCount))
         let ids = Set(recent.map(\.id))

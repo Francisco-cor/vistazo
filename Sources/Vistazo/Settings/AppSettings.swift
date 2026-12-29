@@ -10,6 +10,8 @@ struct Shortcut: Codable, Equatable {
     /// ⇧⌘2: macOS captures with ⇧⌘3 to ⇧⌘6, and leaves this one free.
     static let standard = Shortcut(keyCode: UInt32(kVK_ANSI_2), modifiers: UInt32(cmdKey | shiftKey), key: "2")
 
+    static let conversation = Shortcut(keyCode: UInt32(kVK_ANSI_1), modifiers: UInt32(cmdKey | shiftKey), key: "1")
+
     var label: String {
         let symbols: [(Int, String)] = [(controlKey, "⌃"), (optionKey, "⌥"), (shiftKey, "⇧"), (cmdKey, "⌘")]
         return symbols.filter { modifiers & UInt32($0.0) != 0 }.map(\.1).joined() + key.uppercased()
@@ -33,6 +35,7 @@ final class AppSettings: ObservableObject {
         var enabled: Set<String>
     }
 
+    @Published var conversationShortcutActive = false
     @Published var shortcut: Shortcut { didSet { store(shortcut, "shortcut") } }
     @Published var acceptAction: AcceptAction { didSet { store(acceptAction, "acceptAction") } }
     @Published var saveFolder: URL { didSet { store(saveFolder, "saveFolder") } }

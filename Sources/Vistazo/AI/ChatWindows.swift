@@ -36,6 +36,12 @@ final class ChatWindows: NSObject, NSWindowDelegate {
     /// A conversation without a capture. Pictures can be added to it, as to any other.
     func converse() {
         if let blank = windows.first(where: \.session.isBlank) { return blank.makeKeyAndOrderFront(nil) }
+        newConversation()
+    }
+
+    /// The global shortcut always creates a window, even if another is empty.
+    func newConversation() {
+        if let last = windows.last, last.screen == NSScreen.underPointer { return open(from: last) }
         showBelowMenu(make(pool.new(capture: nil)))
     }
 

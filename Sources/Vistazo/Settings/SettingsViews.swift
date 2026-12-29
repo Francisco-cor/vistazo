@@ -33,6 +33,10 @@ struct GeneralSettings: View {
                         if settings.shortcut != .standard { Button("Use ⇧⌘2") { settings.shortcut = .standard } }
                     }
                 } label: { SettingLabel("Shortcut", "keyboard", .gray) }
+                LabeledContent {
+                    if settings.conversationShortcutActive { Text(verbatim: Shortcut.conversation.label) }
+                    else { Text("⇧⌘1 unavailable").foregroundStyle(.orange) }
+                } label: { SettingLabel("New Conversation", "square.and.pencil", .blue) }
                 if conflict {
                     HStack(alignment: .top) {
                         Label("macOS already uses this shortcut, so Vistazo will not receive it.", systemImage: "exclamationmark.triangle")

@@ -4,29 +4,56 @@ import Carbon
 /// A system-wide shortcut. Needs no accessibility permission.
 @MainActor
 final class HotKey {
-    var action: () -> Void = {}
-    private var ref: EventHotKeyRef?
+    enum Command: UInt32 { case capture = 1, conversation }
+    private static let signature: OSType = 0x5653_545A
+    var action: (Command) -> Void = { _ in }
+    private var refs: [EventHotKeyRef] = []
     private var handler: EventHandlerRef?
 
     init() {
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, context in
-            let me = Unmanaged<HotKey>.fromOpaque(context!).takeUnretainedValue()
-            MainActor.assumeIsolated { me.action() }
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
+            var key = EventHotKeyID()
+            guard let context,
+                  GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                    nil, MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr,
+                  key.signature == HotKey.signature, let command = Command(rawValue: key.id) else {
+                return OSStatus(eventNotHandledErr)
+            }
+            let me = Unmanaged<HotKey>.fromOpaque(context).takeUnretainedValue()
+            MainActor.assumeIsolated { me.action(command) }
             return noErr
         }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
     }
 
-    @discardableResult
-    func register(_ s: Shortcut) -> Bool {
+    deinit {
+        if let handler { RemoveEventHandler(handler) }
+        for ref in refs { UnregisterEventHotKey(ref) }
+    }
+
+    /// A custom capture shortcut takes priority. Return whether the chat key is available.
+    func register(_ capture: Shortcut) -> Bool {
         unregister()
-        return RegisterEventHotKey(s.keyCode, s.modifiers, EventHotKeyID(signature: 0x5653_545A, id: 1),
-                                   GetApplicationEventTarget(), 0, &ref) == noErr
+        guard handler != nil else { return false }
+        _ = install(capture, for: .capture)
+        let chat = Shortcut.conversation
+        guard capture.keyCode != chat.keyCode || capture.modifiers != chat.modifiers,
+              !SystemShortcuts.owns(chat) else { return false }
+        return install(chat, for: .conversation)
+    }
+
+    private func install(_ shortcut: Shortcut, for command: Command) -> Bool {
+        var ref: EventHotKeyRef?
+        let key = EventHotKeyID(signature: Self.signature, id: command.rawValue)
+        guard RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, key, GetApplicationEventTarget(), 0, &ref) == noErr,
+              let ref else { return false }
+        refs.append(ref)
+        return true
     }
 
     func unregister() {
-        if let ref { UnregisterEventHotKey(ref) }
-        ref = nil
+        for ref in refs { UnregisterEventHotKey(ref) }
+        refs.removeAll()
     }
 }
 

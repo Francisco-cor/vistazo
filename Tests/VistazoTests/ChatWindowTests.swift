@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import SwiftUI
 import Testing
 @testable import Vistazo
@@ -10,6 +11,46 @@ import Testing
     private func key(_ c: String, _ window: NSWindow) -> NSEvent {
         NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber, context: nil,
                          characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: 0)!
+    }
+
+    @Test func globalShortcutsDispatchSeparately() throws {
+        #expect(Shortcut.standard.label == "⇧⌘2")
+        #expect(Shortcut.conversation.label == "⇧⌘1")
+        let chats = ChatWindows(settings: settings, pool: SessionPool(settings: settings, history: store))
+        defer { chats.windows.forEach { $0.close() } }
+        let keys = HotKey()
+        var captures = 0
+        keys.action = { command in
+            switch command {
+            case .capture: captures += 1
+            case .conversation: chats.newConversation()
+            }
+        }
+
+        // Send Carbon events to this test process only. Never claim the user's global shortcuts.
+        func press(_ command: HotKey.Command) throws {
+            var event: EventRef?
+            let result = CreateEvent(nil, OSType(kEventClassKeyboard), UInt32(kEventHotKeyPressed),
+                                     GetCurrentEventTime(), 0, &event)
+            try #require(result == noErr)
+            let keyEvent = try #require(event)
+            defer { ReleaseEvent(keyEvent) }
+            var key = EventHotKeyID(signature: 0x5653_545A, id: command.rawValue)
+            let set = SetEventParameter(keyEvent, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                        MemoryLayout<EventHotKeyID>.size, &key)
+            try #require(set == noErr)
+            let sent = SendEventToEventTarget(keyEvent, GetApplicationEventTarget())
+            #expect(sent == noErr)
+        }
+        try withExtendedLifetime(keys) {
+            try press(.conversation)
+            try press(.conversation)
+            try press(.capture)
+        }
+        #expect(captures == 1)
+        #expect(chats.windows.count == 2 && chats.windows.allSatisfy { $0.session.isBlank })
+        #expect(Set(chats.windows.map { $0.session.conversation.id }).count == 2)
+        #expect(store.conversations.isEmpty)
     }
 
     @Test func clearingStartsAgainAndKeepsTheConversation() async throws {
