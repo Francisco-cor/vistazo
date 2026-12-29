@@ -13,20 +13,18 @@ enum Output {
         Toast.show("Copied to the clipboard", symbol: "doc.on.doc", image: image, on: screen)
     }
 
-    static func save(_ image: CGImage, scale: CGFloat, folder: URL, screen: NSScreen) {
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            var url = folder.appending(path: fileName + ".png")
-            var n = 2
-            while FileManager.default.fileExists(atPath: url.path) {
-                url = folder.appending(path: "\(fileName) (\(n)).png")
-                n += 1
-            }
-            try write(image, scale, to: url)
-            Toast.show("Saved in \(folder.lastPathComponent)", symbol: "checkmark.circle", image: image, on: screen) {
-                NSWorkspace.shared.activateFileViewerSelecting([url])
-            }
-        } catch { NSAlert(error: error).runModal() }
+    static func save(_ image: CGImage, scale: CGFloat, folder: URL, screen: NSScreen) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var url = folder.appending(path: fileName + ".png")
+        var n = 2
+        while FileManager.default.fileExists(atPath: url.path) {
+            url = folder.appending(path: "\(fileName) (\(n)).png")
+            n += 1
+        }
+        try write(image, scale, to: url)
+        Toast.show("Saved in \(folder.lastPathComponent)", symbol: "checkmark.circle", image: image, on: screen) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
     }
 
     /// Returns false if the user cancels.
@@ -52,19 +50,30 @@ enum Output {
         board.setString(text, forType: .string)
     }
 
+    static func copyRecognized(_ text: String, to board: NSPasteboard, ifUnchanged changeCount: Int, screen: NSScreen) -> Bool {
+        guard board.changeCount == changeCount else {
+            Toast.show("Click to copy recognized text", reading: .done, on: screen, seconds: 10) {
+                copy(text, to: board)
+            }
+            return false
+        }
+        copy(text, to: board)
+        return true
+    }
+
     static func showCopied(_ text: String, on screen: NSScreen) {
         Toast.show("Text copied", reading: .done, detail: text, on: screen)
     }
 
     /// For the first time, when macOS may still be preparing its models, and for the slower readers.
-    static func waitForText(_ read: Task<String, Error>, isFirstTime: Bool, board: NSPasteboard, screen: NSScreen) {
+    static func waitForText(_ read: Task<String, Error>, isFirstTime: Bool, board: NSPasteboard, changeCount: Int, screen: NSScreen) {
         Toast.show("Reading the text…", reading: .working, detail: isFirstTime ? String(localized: "The first time, macOS can take a minute to get ready.") : nil,
                    on: screen, seconds: 180)
         Task {
             do {
                 let text = try await read.value
                 guard !text.isEmpty else { return _ = Toast.show("No text found", reading: .nothing, on: screen) }
-                copy(text, to: board)
+                guard copyRecognized(text, to: board, ifUnchanged: changeCount, screen: screen) else { return }
                 showCopied(text, on: screen)
             } catch {
                 Toast.hide()

@@ -84,7 +84,8 @@ final class CaptureSession {
     private let onSettings: () -> Void
     private let onEnd: () -> Void
     private var panels: [(model: EditorModel, panel: OverlayPanel)] = []
-    private var extraction: Task<Void, Never>?
+    private var cancelExtraction: (() -> Void)?
+    var showSaveError: (Error) -> Void = { NSAlert(error: $0).runModal() }
     /// The tests change these.
     var readText: (CGImage) async throws -> String
     var board = NSPasteboard.general
@@ -112,8 +113,9 @@ final class CaptureSession {
                 self?.panels.filter { $0.model !== model }.forEach { $0.model.isAsking = on }
             }
             let panel = OverlayPanel(model: model, settings: settings)
-            model.perform = { [weak self, weak model] action in
-                guard let self, let model else { return }
+            model.commit = { [weak panel] in panel?.canvas.commitText() }
+            model.perform = { [weak self, weak model, weak panel] action in
+                guard let self, let model, let panel else { return }
                 perform(action, model: model, panel: panel)
             }
             model.activated = { [weak self, weak model] in
@@ -132,7 +134,8 @@ final class CaptureSession {
 
     func close() {
         guard !panels.isEmpty else { return }
-        extraction?.cancel()
+        cancelExtraction?()
+        cancelExtraction = nil
         panels.forEach { $0.panel.orderOut(nil); $0.panel.contentView = nil }
         panels.removeAll()
         NSCursor.arrow.set()
@@ -141,17 +144,20 @@ final class CaptureSession {
 
     /// The button shows how it goes. If it takes long, a notice in the corner goes on with it.
     private func extractText(_ image: CGImage, model: EditorModel, screen: NSScreen) {
-        guard model.reading == nil else { return }
+        guard model.reading == nil, cancelExtraction == nil else { return }
         model.reading = .working
+        let board = board, changeCount = board.changeCount
         let read = Task { [readText] in try await readText(image) }
-        let board = board
-        extraction = Task { [weak self, patience, settings] in
-            let handOver = Task { [weak self] in
-                try await Task.sleep(for: patience)
-                self?.extraction = nil
-                self?.close()
-                Output.waitForText(read, isFirstTime: settings.textReader.ready(.shared) == .vision, board: board, screen: screen)
-            }
+        let handOver = Task { [weak self, patience] in
+            try await Task.sleep(for: patience)
+            guard let self, !Task.isCancelled, !panels.isEmpty else { return }
+            // The toast now owns the read. Closing the overlay should not cancel it.
+            cancelExtraction = nil
+            close()
+            Output.waitForText(read, isFirstTime: settings.textReader.ready(.shared) == .vision,
+                               board: board, changeCount: changeCount, screen: screen)
+        }
+        let extraction = Task { [weak self] in
             // Long enough to be seen.
             async let shown: Void? = try? Task.sleep(for: .milliseconds(500))
             let result = await read.result
@@ -166,14 +172,20 @@ final class CaptureSession {
                 model.reading = .nothing
                 try? await Task.sleep(for: .seconds(1.5))
                 model.reading = nil
+                cancelExtraction = nil
             case .success(let text):
-                Output.copy(text, to: board)
+                guard Output.copyRecognized(text, to: board, ifUnchanged: changeCount, screen: screen) else { return close() }
                 model.reading = .done
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }
                 close()
                 Output.showCopied(text, on: screen)
             }
+        }
+        cancelExtraction = {
+            handOver.cancel()
+            read.cancel()
+            extraction.cancel()
         }
     }
 
@@ -187,20 +199,31 @@ final class CaptureSession {
         guard let image = model.render() else { return NSSound.beep() }
         let scale = model.capture.scale, screen = model.capture.screen
 
+        func save(copy: Bool = false) {
+            do {
+                try Output.save(image, scale: scale, folder: settings.saveFolder, screen: screen)
+                close()
+                if copy { Output.copy(image, scale: scale, screen: screen) }
+            } catch {
+                // The overlay sits above modal alerts.
+                panels.forEach { $0.panel.orderOut(nil) }
+                showSaveError(error)
+                panels.forEach { $0.panel.orderFrontRegardless() }
+                panel.makeKey()
+            }
+        }
+
         switch action {
         case .cancel, .openSettings: break
         case .accept:
-            close()
-            if let onAttach { return onAttach(image, scale) }
+            if let onAttach { close(); return onAttach(image, scale) }
             switch settings.acceptAction {
-            case .copy: Output.copy(image, scale: scale, screen: screen)
-            case .save: Output.save(image, scale: scale, folder: settings.saveFolder, screen: screen)
-            case .both:
-                Output.copy(image, scale: scale, screen: screen)
-                Output.save(image, scale: scale, folder: settings.saveFolder, screen: screen)
+            case .copy: close(); Output.copy(image, scale: scale, screen: screen)
+            case .save: save()
+            case .both: save(copy: true)
             }
         case .copy: close(); Output.copy(image, scale: scale, screen: screen)
-        case .save: close(); Output.save(image, scale: scale, folder: settings.saveFolder, screen: screen)
+        case .save: save()
         case .saveAs:
             // The dialog needs the screen; bring the editor back if the user changes their mind.
             panels.forEach { $0.panel.orderOut(nil) }

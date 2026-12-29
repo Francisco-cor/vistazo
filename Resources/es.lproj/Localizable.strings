@@ -258,6 +258,7 @@
 "Windows with unsent or private messages stay open." = "Las ventanas con mensajes sin enviar o privados quedan abiertas.";
 "New conversation (⌘N)" = "Nueva conversación (⌘N)";
 "New messages in this chat won’t be saved" = "Los mensajes nuevos de este chat no se guardarán";
+"Click to copy recognized text" = "Haz clic para copiar el texto reconocido";
 "Could not delete the entire history" = "No se pudo eliminar todo el historial";
 "OK" = "Aceptar";
 "⇧⌘1 unavailable" = "⇧⌘1 no disponible";

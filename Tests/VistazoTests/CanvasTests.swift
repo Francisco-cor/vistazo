@@ -381,6 +381,35 @@ import Testing
         NSApp.appearance = nil
     }
 
+    @Test func failedSaveKeepsEditorOpenForRetry() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder); Toast.hide() }
+        let settings = Self.settings()
+        let blocked = folder.appending(path: "file")
+        try Data().write(to: blocked)
+        settings.saveFolder = blocked
+        var ended = false, errors = 0
+        let capture = CaptureSession(captures: [model.capture], wholeScreen: false, settings: settings,
+                                     onAsk: { _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
+        defer { capture.close() }
+        capture.showSaveError = { _ in errors += 1 }
+        let overlay = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible })
+        let editor = overlay.canvas.model
+        let region = CGRect(x: 10, y: 10, width: 100, height: 100)
+        editor.region = region
+        editor.perform(.save)
+        for action in [AcceptAction.save, .both] {
+            settings.acceptAction = action
+            editor.perform(.accept)
+        }
+        #expect(errors == 3 && !ended && overlay.isVisible && editor.region == region)
+        settings.saveFolder = folder
+        editor.perform(.save)
+        #expect(ended && errors == 3)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".png") }.count == 1)
+    }
+
     @Test func extractingTextShowsHowItGoes() async throws {
         let board = NSPasteboard(name: .init("VistazoTests-\(UUID().uuidString)"))
         defer { board.releaseGlobally() }
@@ -417,6 +446,27 @@ import Testing
         (capture, editor, ended) = try start { _ in try? await Task.sleep(for: .milliseconds(200)); return "Two" }
         editor.perform(.cancel)
         try await Task.sleep(for: .milliseconds(800))
+        #expect(ended() && board.string(forType: .string) == "One")
+
+        // A slow reader may ignore cancellation and return after the handover deadline.
+        (capture, editor, ended) = try start(patience: .milliseconds(100)) { _ in
+            try? await Task.sleep(for: .milliseconds(400))
+            return "Cancelled"
+        }
+        try await Task.sleep(for: .milliseconds(30))
+        editor.perform(.cancel)
+        Output.copy("New", to: board)
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(ended() && board.string(forType: .string) == "New")
+
+        // The user copied something else after the overlay closed.
+        (capture, editor, ended) = try start(patience: .milliseconds(100)) { _ in
+            try await Task.sleep(for: .milliseconds(400))
+            return "Late"
+        }
+        try await wait(ended)
+        Output.copy("One", to: board)
+        try await Task.sleep(for: .milliseconds(600))
         #expect(ended() && board.string(forType: .string) == "One")
 
         // When it takes long the screen is given back, and the text arrives all the same.
