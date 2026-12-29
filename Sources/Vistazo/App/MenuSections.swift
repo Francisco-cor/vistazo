@@ -91,12 +91,16 @@ extension ChatWindow {
     func miniature() -> NSImage? {
         guard let view = contentView, !view.bounds.isEmpty else { return nil }
         let size = view.bounds.size
-        // One pixel per point is plenty for something this small, and the menu opens sooner.
-        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8, samplesPerPixel: 4,
+        // Only the top of the window is visible in the 100 × 90 card.
+        let scale = min(1, max(200 / size.width, 180 / size.height))
+        let crop = NSSize(width: min(size.width, 200 / scale), height: min(size.height, 180 / scale))
+        let rect = CGRect(x: (size.width - crop.width) / 2, y: view.isFlipped ? 0 : size.height - crop.height,
+                          width: crop.width, height: crop.height)
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(ceil(crop.width * scale)), pixelsHigh: Int(ceil(crop.height * scale)), bitsPerSample: 8, samplesPerPixel: 4,
                                          hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
-        rep.size = size
-        view.cacheDisplay(in: view.bounds, to: rep)
-        let image = NSImage(size: size)
+        rep.size = crop
+        view.cacheDisplay(in: rect, to: rep)
+        let image = NSImage(size: crop)
         image.addRepresentation(rep)
         return image
     }
@@ -176,7 +180,7 @@ struct OpenWindowsView: View {
 /// The latest conversations, a few at a time.
 struct RecentView: View {
     let conversations: [Conversation]
-    let cover: (Conversation) -> Data?
+    let cover: (Conversation) async -> CGImage?
     let thumbnails: Thumbnails
     let choose: (Conversation) -> Void
 
@@ -220,7 +224,7 @@ struct RecentView: View {
 
     private struct Row: View {
         let conversation: Conversation
-        let cover: (Conversation) -> Data?
+        let cover: (Conversation) async -> CGImage?
         let thumbnails: Thumbnails
         let choose: () -> Void
         @State private var isOver = false
@@ -255,10 +259,7 @@ struct RecentView: View {
             .buttonStyle(.plain)
             .modifier(Hover(isOver: $isOver))
             .task {
-                guard thumbnails.images[conversation.id] == nil, let data = cover(conversation) else { return }
-                // Decoding whole screens takes a while.
-                let small = await Task.detached { ImageFile.load(data).flatMap { ImageFile.resized($0, maxSide: 160) } }.value
-                guard let small else { return }
+                guard thumbnails.images[conversation.id] == nil, let small = await cover(conversation), !Task.isCancelled else { return }
                 let ready = NSImage(cgImage: small, size: .zero)
                 thumbnails.images[conversation.id] = ready
                 image = ready

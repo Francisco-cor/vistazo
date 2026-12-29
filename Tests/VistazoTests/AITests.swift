@@ -392,6 +392,25 @@ extension NetworkTests {
         #expect(HistoryStore(folder: folder).image(name, of: s.conversation.id) != nil)
     }
 
+    @Test func deleteAllIncludesUnreadableAndIncompleteHistory() throws {
+        let manager = FileManager.default
+        defer { try? manager.removeItem(at: folder) }
+        try history.save(Conversation())
+        for corrupt in [true, false] {
+            let dir = folder.appending(path: UUID().uuidString)
+            try manager.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data([1]).write(to: dir.appending(path: "capture.png"))
+            if corrupt { try Data([2]).write(to: dir.appending(path: "conversation.json")) }
+        }
+        let unrelated = UUID().uuidString
+        try Data().write(to: folder.appending(path: unrelated))
+        let loaded = HistoryStore(folder: folder)
+        #expect(loaded.conversations.count == 1)
+        try loaded.deleteAll()
+        #expect(loaded.conversations.isEmpty)
+        #expect(try manager.contentsOfDirectory(atPath: folder.path) == [unrelated])
+    }
+
     @Test func aCutConnectionIsNotACompleteAnswer() async throws {
         FakeServer.reply = { _ in (200, Self.answer.components(separatedBy: "\n\n")[0] + "\n\n") }
         let s = session()
@@ -434,6 +453,25 @@ extension NetworkTests {
         history.delete([s.conversation.id])
         try await settle(s)
         #expect(HistoryStore(folder: folder).conversations.isEmpty)
+    }
+
+    @Test func deferredHistoryLoadsCurrentEntriesAndSmallCovers() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = Conversation()
+        let png = try #require(ImageFile.png(CanvasTests.wallpaper(640, 480)))
+        try history.save(first, capture: png)
+        let deferred = HistoryStore(folder: folder, loadImmediately: false)
+        #expect(deferred.isLoading && deferred.conversations.isEmpty)
+        let second = Conversation(withoutCapture: true)
+        try deferred.save(second)
+        await deferred.load()
+        #expect(!deferred.isLoading)
+        #expect(Set(deferred.conversations.map(\.id)) == [first.id, second.id])
+        let small = await deferred.thumbnail(first)
+        #expect(small?.width == 160 && small?.height == 120)
+        #expect(deferred.capture(first.id) == png)
+        let missing = await deferred.thumbnail(second)
+        #expect(missing == nil)
     }
 
     @Test func pruneAndSearch() throws {

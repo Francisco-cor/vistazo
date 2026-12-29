@@ -15,11 +15,11 @@ enum ImageFile {
     }
 
     /// A picture of any kind, upright and not larger than a big screen.
-    static func open(_ data: Data) -> CGImage? {
+    static func open(_ data: Data, maxSide: Int = 5120) -> CGImage? {
         CGImageSourceCreateWithData(data as CFData, nil).flatMap {
             CGImageSourceCreateThumbnailAtIndex($0, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 5120,
+                kCGImageSourceThumbnailMaxPixelSize: maxSide,
             ] as CFDictionary)
         }
     }

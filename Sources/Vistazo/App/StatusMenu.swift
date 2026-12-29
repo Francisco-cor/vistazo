@@ -34,6 +34,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         add(String(localized: "New Conversation"), "square.and.pencil", .newConversation)
 
         let recent = Array(history.conversations.prefix(Self.recentCount))
+        let ids = Set(recent.map(\.id))
+        thumbnails.images = thumbnails.images.filter { ids.contains($0.key) }
         open.show(chats.windows)
         if !open.cards.isEmpty {
             let line = NSMenuItem.separator()
@@ -55,7 +57,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(.sectionHeader(title: String(localized: "Recent Conversations")))
         if recent.isEmpty {
-            menu.addItem(withTitle: String(localized: "No questions yet"), action: nil, keyEquivalent: "")
+            menu.addItem(withTitle: history.isLoading ? String(localized: "Loading history…") : String(localized: "No questions yet"), action: nil, keyEquivalent: "")
         } else {
             let list = item(recent, withWindows: !open.cards.isEmpty)
             menu.addItem(list)
@@ -69,6 +71,12 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         add(String(localized: "Settings…"), "gearshape", .settings, key: ",")
         Self.show("power", in: menu.addItem(withTitle: String(localized: "Quit Vistazo"), action: #selector(NSApplication.terminate), keyEquivalent: "q"))
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        // Break the callback's reference to the menu item and release window snapshots.
+        open.onEmpty = {}
+        open.show([])
     }
 
     @discardableResult
@@ -96,7 +104,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     private func item(_ recent: [Conversation], withWindows: Bool) -> NSMenuItem {
-        item(RecentView(conversations: recent, cover: { [history] in history.cover($0) }, thumbnails: thumbnails) { [weak self] c in
+        item(RecentView(conversations: recent, cover: { [history] in await history.thumbnail($0) }, thumbnails: thumbnails) { [weak self] c in
             self?.close { self?.perform(.open(c)) }
         }, height: RecentView.height(recent.count, withWindows: withWindows))
     }

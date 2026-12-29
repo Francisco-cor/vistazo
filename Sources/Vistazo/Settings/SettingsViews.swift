@@ -488,6 +488,7 @@ struct HistorySettings: View {
     var openHistory: () -> Void
     @State private var confirming = false
     @State private var size = 0
+    @State private var deletionError: String?
 
     var body: some View {
         Form {
@@ -505,20 +506,32 @@ struct HistorySettings: View {
                 LabeledContent {
                     Text(verbatim: history.conversations.count.formatted() + (size > 0 ? " · " + size.formatted(.byteCount(style: .file)) : ""))
                 } label: { SettingLabel("Saved conversations", "bubble.left.and.bubble.right.fill", .green) }
-                    .task(id: history.conversations) { size = history.size() }
+                    .task(id: history.conversations) { await updateSize() }
                 HStack {
                     Button("Open History…", action: openHistory)
                     Button("Show in Finder") { NSWorkspace.shared.open(history.folder) }
                         .disabled(!FileManager.default.fileExists(atPath: history.folder.path))
                     Spacer()
-                    Button("Delete All…", role: .destructive) { confirming = true }.disabled(history.conversations.isEmpty)
+                    Button("Delete All…", role: .destructive) { confirming = true }.disabled(history.conversations.isEmpty && size == 0)
                 }
             }
         }
         .formStyle(.grouped)
         .confirmationDialog("Delete the whole history?", isPresented: $confirming) {
-            Button("Delete All", role: .destructive) { history.delete(Set(history.conversations.map(\.id))) }
+            Button("Delete All", role: .destructive) {
+                do { try history.deleteAll() }
+                catch { deletionError = error.localizedDescription }
+                Task { await updateSize() }
+            }
         } message: { Text("The captures and answers are erased from this Mac. This cannot be undone.") }
+        .alert("Could not delete the entire history", isPresented: Binding(
+            get: { deletionError != nil }, set: { if !$0 { deletionError = nil } }
+        )) { Button("OK") {} } message: { Text(verbatim: deletionError ?? "") }
+    }
+
+    private func updateSize() async {
+        let bytes = await Task.detached(priority: .utility) { [history] in history.size() }.value
+        if !Task.isCancelled { size = bytes }
     }
 }
 

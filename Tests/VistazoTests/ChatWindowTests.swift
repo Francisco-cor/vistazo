@@ -107,6 +107,13 @@ import Testing
         #expect(hosts().count == 2 && status.open.cards.map(\.window.title) == chats.windows.reversed().map(\.title))
         #expect(status.open.cards.allSatisfy { $0.picture != nil })
 
+        for card in status.open.cards {
+            let rep = try #require(card.picture?.representations.first)
+            #expect(rep.pixelsWide <= 201 && rep.pixelsHigh <= 181)
+        }
+        status.menuDidClose(status.menu)
+        #expect(status.open.cards.isEmpty && chats.windows.count == 3)
+        status.menuNeedsUpdate(status.menu)
         let items = status.menu.items.count
         status.open.close([chats.windows[0]])
         #expect(chats.windows.count == 2 && status.open.cards.count == 2 && store.conversations.count == 14)

@@ -116,25 +116,41 @@ final class ChatSession: ObservableObject {
         return p
     }
 
+    // Image IDs are immutable, including after editing. NSCache can evict under pressure.
+    private final class Prepared {
+        let attachment: ImageAttachment
+        init(_ attachment: ImageAttachment) { self.attachment = attachment }
+    }
+    private let prepared = NSCache<NSString, Prepared>()
+
     /// The capture and the added pictures, ready to send.
-    private func attachments(_ messages: [ChatMessage]) async throws -> (ImageAttachment?, AddedImages) {
-        // Without its capture, the answer would be about nothing.
+    func attachments(_ messages: [ChatMessage]) async throws -> (ImageAttachment?, AddedImages) {
         guard image != nil || conversation.withoutCapture == true else { throw AIError.badImage }
-        let added = try messages.compactMap { m in
-            try m.images.map { (m.id, try $0.map { name in
-                guard let p = picture(name) else { throw AIError.badImage }
-                return p.image
-            }) }
-        }
-        // All together have to fit in one request.
-        let maxBytes = added.reduce(1) { $0 + $1.1.count } > 3 ? 1_300_000 : 3_500_000
-        return try await Task.detached { [image] in
-            func prepare(_ i: CGImage) throws -> ImageAttachment {
-                guard let a = ImageFile.attachment(i, maxBytes: maxBytes) else { throw AIError.badImage }
-                return a
+        let count = messages.reduce(image == nil ? 0 : 1) { $0 + ($1.images?.count ?? 0) }
+        let maxBytes = count > 3 ? 1_300_000 : 3_500_000
+        func prepare(_ name: String, _ image: CGImage) async throws -> ImageAttachment {
+            let key = name as NSString
+            if let cached = prepared.object(forKey: key), cached.attachment.data.count <= maxBytes {
+                return cached.attachment
             }
-            return (try image.map(prepare), try Dictionary(uniqueKeysWithValues: added.map { ($0.0, try $0.1.map(prepare)) }))
-        }.value
+            try Task.checkCancellation()
+            let result = await Task.detached { ImageFile.attachment(image, maxBytes: maxBytes) }.value
+            guard let result else { throw AIError.badImage }
+            prepared.setObject(Prepared(result), forKey: key, cost: result.data.count)
+            return result
+        }
+
+        var capture: ImageAttachment?
+        if let image { capture = try await prepare("capture.png", image) }
+        var added: AddedImages = [:]
+        for message in messages {
+            for name in message.images ?? [] {
+                guard let p = picture(name) else { throw AIError.badImage }
+                let attachment = try await prepare(name, p.image)
+                added[message.id, default: []].append(attachment)
+            }
+        }
+        return (capture, added)
     }
 
     // MARK: Answers

@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settings = AppSettings.shared
-    private lazy var history = HistoryStore()
+    private lazy var history = HistoryStore(loadImmediately: false)
     private lazy var pool = SessionPool(settings: settings, history: history)
     private let hotKey = HotKey()
     private var statusItem: NSStatusItem?
@@ -54,7 +54,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.hotKey.register(shortcut)
         }
 
-        history.prune(days: settings.historyDays)
+        Task {
+            await history.load()
+            history.prune(days: settings.historyDays)
+        }
         pruneTimer = .scheduledTimer(withTimeInterval: 86400, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self.map { $0.history.prune(days: $0.settings.historyDays) } }
         }

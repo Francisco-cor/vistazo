@@ -69,7 +69,7 @@ struct HistoryView: View {
                 }
             }
             .overlay {
-                if history.conversations.isEmpty {
+                if history.isLoading { ProgressView() } else if history.conversations.isEmpty {
                     ContentUnavailableView("No questions yet", systemImage: "sparkles",
                                            description: Text("Take a capture and press Ask AI, or start a conversation from the menu bar. Your questions will be kept here."))
                 } else if days.isEmpty {
@@ -148,8 +148,8 @@ struct HistoryView: View {
             }
             .padding(.vertical, 2)
             .task(id: conversation.id) {
-                guard thumbnail == nil, let data = history.cover(conversation) else { return }
-                thumbnail = ImageFile.load(data).flatMap { ImageFile.resized($0, maxSide: 144) }
+                guard thumbnail == nil else { return }
+                thumbnail = await history.thumbnail(conversation)
             }
         }
     }
