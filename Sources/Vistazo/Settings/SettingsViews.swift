@@ -504,7 +504,7 @@ struct HistorySettings: View {
                 } label: { SettingLabel("Delete after", "calendar", .orange) }
                 .disabled(!settings.keepHistory)
             } footer: {
-                SettingFooter("The history is stored only on this Mac, without encryption of its own. Old conversations are removed when Vistazo opens and once a day.")
+                SettingFooter("History is stored on this Mac without its own encryption. Once you send a message with history off, the rest of that chat stays unsaved. Cleanup runs at launch and daily.")
             }
             Section {
                 LabeledContent {

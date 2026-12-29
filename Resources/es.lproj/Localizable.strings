@@ -195,7 +195,7 @@
 "Delete after" = "Eliminar después de";
 "Never" = "Nunca";
 "%lld days" = "%lld días";
-"The history is stored only on this Mac, without encryption of its own. Old conversations are removed when Vistazo opens and once a day." = "El historial se guarda solo en este Mac, sin cifrado propio. Las conversaciones antiguas se eliminan al abrir Vistazo y una vez al día.";
+"History is stored on this Mac without its own encryption. Once you send a message with history off, the rest of that chat stays unsaved. Cleanup runs at launch and daily." = "El historial se guarda en este Mac sin cifrado propio. Si envías un mensaje con el historial desactivado, el resto de ese chat no se guardará. La limpieza se ejecuta al abrir la app y una vez al día.";
 "Saved conversations" = "Conversaciones guardadas";
 "Open History…" = "Abrir historial…";
 "Show in Finder" = "Mostrar en el Finder";
@@ -246,7 +246,7 @@
 "Clear" = "Limpiar";
 "New window" = "Ventana nueva";
 "Start a new conversation in this window (⌘K). This one stays in the history." = "Empieza otra conversación en esta ventana (⌘K). Esta se queda en el historial.";
-"Start a new conversation in this window (⌘K). The history is off, so this one is not kept." = "Empieza otra conversación en esta ventana (⌘K). El historial está desactivado, así que esta no se guarda.";
+"Start a new conversation in this window (⌘K). Unsaved messages will be lost." = "Empieza otra conversación en esta ventana (⌘K). Se perderán los mensajes sin guardar.";
 "Open another window with a new conversation (⌘N)" = "Abre otra ventana con una conversación nueva (⌘N)";
 "Copy table" = "Copiar tabla";
 "Copy the table for documents and spreadsheets. In a text box it is pasted as text." = "Copia la tabla para documentos y hojas de cálculo. En un cuadro de texto se pega como texto.";
@@ -255,9 +255,13 @@
 "Open Windows" = "Ventanas abiertas";
 "Close All" = "Cerrar todas";
 "Close window" = "Cerrar ventana";
-"The conversations stay in the history. Windows with something unsent are left open." = "Las conversaciones quedan en el historial. Las ventanas con algo sin enviar se dejan abiertas.";
+"Windows with unsent or private messages stay open." = "Las ventanas con mensajes sin enviar o privados quedan abiertas.";
 "New conversation (⌘N)" = "Nueva conversación (⌘N)";
+"New messages in this chat won’t be saved" = "Los mensajes nuevos de este chat no se guardarán";
 "Could not delete the entire history" = "No se pudo eliminar todo el historial";
 "OK" = "Aceptar";
 "⇧⌘1 unavailable" = "⇧⌘1 no disponible";
 "Loading history…" = "Cargando historial…";
+"Private Conversation" = "Conversación privada";
+"Private conversation" = "Conversación privada";
+"Private conversation. Skip local history for new messages. The selected provider still receives them." = "Conversación privada. Los mensajes nuevos no se guardan en el historial local. El proveedor elegido sigue recibiéndolos.";

@@ -38,6 +38,15 @@ final class ChatSession: ObservableObject {
     private var pictures: [String: Picture] = [:]
     private var task: Task<Void, Never>?
     private var isSaved: Bool
+    // Saves write the whole transcript. Once it includes a private turn, never persist it.
+    @Published private(set) var hasPrivateTurns = false
+    @Published private(set) var isPrivate = false
+    var savesHistory: Bool { settings.keepHistory && !isPrivate }
+
+    func setPrivate(_ value: Bool) {
+        guard !hasPrivateTurns else { return }
+        isPrivate = value
+    }
 
     init(conversation: Conversation = Conversation(), captureData: Data?, isSaved: Bool = false, settings: AppSettings,
          history: HistoryStore, client: AIClient = AIClient(), key: @escaping (Provider) async throws -> String = Keychain.credential,
@@ -223,13 +232,17 @@ final class ChatSession: ObservableObject {
     }
 
     private func append(_ message: ChatMessage) {
+        if !savesHistory {
+            isPrivate = true
+            hasPrivateTurns = true
+        }
         conversation.messages.append(message)
         conversation.updated = .now
-        guard settings.keepHistory || isSaved else { return }
+        guard savesHistory else { return }
         // Deleted from the history while the answer was arriving: do not bring it back.
         if isSaved, !history.conversations.contains(where: { $0.id == conversation.id }) { return }
         do {
-            // The first time, also those from before the history was switched on.
+            // A previous write may have failed before saving its attachments.
             let names = isSaved ? message.images ?? [] : conversation.messages.flatMap { $0.images ?? [] }
             let images = Dictionary(names.compactMap { n in pictures[n].map { (n, $0.png) } }, uniquingKeysWith: { a, _ in a })
             try history.save(conversation, capture: isSaved ? nil : captureData, images: images)

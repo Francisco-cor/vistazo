@@ -62,7 +62,6 @@ struct ChatView: View {
                 .onChange(of: session.partial) { proxy.scrollTo("end", anchor: .bottom) }
                 .onChange(of: session.conversation.messages.count) { proxy.scrollTo("end", anchor: .bottom) }
             }
-            Divider()
             composer
         }
         .overlay {
@@ -152,33 +151,41 @@ struct ChatView: View {
                     .lineLimit(1...6)
                     .focused($focused)
                     .onSubmit(send)
-                    .padding(.horizontal, 10).padding(.vertical, 8)
-                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.separator))
-                HStack {
+                    .padding(.horizontal, 6).padding(.vertical, 4)
+                HStack(spacing: 2) {
                     Group {
                         if let takeCapture {
                             Button("New capture", systemImage: "camera.viewfinder", action: takeCapture)
                                 .help("Take another capture for this conversation")
                         }
-                        Button("Add images", systemImage: "photo.badge.plus", action: chooseFiles)
+                        Button("Add images", systemImage: "photo", action: chooseFiles)
                             .help("Add images from your files. You can also paste them or drag them here.")
                     }
-                    .labelStyle(.iconOnly).buttonStyle(.borderless).controlSize(.large)
+                    .labelStyle(.iconOnly)
+                    .foregroundStyle(.secondary)
                     .disabled(!session.canAttach)
-                    ModelPicker(settings: settings, local: .shared, openSettings: openSettings).fixedSize()
-                    SearchToggle(settings: settings, openSettings: openSettings).buttonStyle(.borderless).controlSize(.large)
-                    Spacer()
+                    Divider().frame(height: 14).padding(.horizontal, 4)
+                    SearchToggle(settings: settings, openSettings: openSettings)
+                    PrivacyButton(active: !session.savesHistory, locked: session.hasPrivateTurns || !settings.keepHistory,
+                                  setPrivate: session.setPrivate)
+                    Spacer(minLength: 4)
+                    ModelPicker(settings: settings, local: .shared, compact: true, openSettings: openSettings)
+                        .padding(.trailing, 5)
                     if session.isAnswering {
                         Button("Stop", systemImage: "stop.fill", action: session.stop)
+                            .buttonStyle(SubmitStyle()).help("Stop")
                     } else {
                         Button("Send", systemImage: "arrow.up", action: send)
+                            .buttonStyle(SubmitStyle()).help("Send")
                             .disabled(session.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
-                .controlSize(.small)
+                .buttonStyle(ComposerIconStyle())
             }
-            .padding(12)
+            .padding(8)
+            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.separator))
+            .padding(10)
             .onAppear { focused = true }
         }
     }
@@ -188,6 +195,35 @@ struct ChatView: View {
         let text = session.draft
         session.draft = ""
         session.send(text)
+    }
+}
+
+private struct ComposerIconStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 15, weight: .medium))
+            .frame(width: 28, height: 28)
+            .contentShape(Rectangle())
+            .background(Color.primary.opacity(configuration.isPressed ? 0.15 : hovering && enabled ? 0.08 : 0),
+                        in: RoundedRectangle(cornerRadius: 7))
+            .opacity(enabled ? 1 : 0.6)
+            .onHover { hovering = $0 }
+    }
+}
+
+private struct SubmitStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.labelStyle(.iconOnly)
+            .font(.system(size: 14, weight: .bold))
+            .foregroundStyle(enabled ? Color.white : Color.secondary)
+            .frame(width: 28, height: 28)
+            .background(enabled ? Color.accentColor : Color.primary.opacity(0.09), in: Circle())
+            .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
 
@@ -290,6 +326,25 @@ private struct MessageView: View {
         case .refused: "The provider's safety filter stopped the answer."
         case .stopped: "The answer was interrupted."
         }
+    }
+}
+
+/// Same indicator before the first capture is sent and in the chat that follows.
+struct PrivacyButton: View {
+    let active: Bool
+    let locked: Bool
+    let setPrivate: (Bool) -> Void
+
+    var body: some View {
+        Button("Private conversation", systemImage: active ? "eye.slash.fill" : "eye") {
+            setPrivate(!active)
+        }
+        .labelStyle(.iconOnly)
+        .foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .disabled(locked)
+        .help(locked ? "New messages in this chat won’t be saved"
+                     : "Private conversation. Skip local history for new messages. The selected provider still receives them.")
     }
 }
 

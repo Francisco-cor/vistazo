@@ -77,7 +77,7 @@ final class OpenWindows: ObservableObject {
     var onEmpty: () -> Void = {}
 
     /// The newest first.
-    func show(_ windows: [ChatWindow]) { cards = windows.reversed().map { Card(window: $0, picture: $0.miniature()) } }
+    func show(_ windows: [ChatWindow]) { cards = windows.reversed().map { Card(window: $0, picture: $0.session.savesHistory ? $0.miniature() : nil) } }
 
     func close(_ closing: [ChatWindow]) {
         closing.forEach { $0.close() }
@@ -120,9 +120,9 @@ struct OpenWindowsView: View {
                 Text(verbatim: "\(open.cards.count)").font(.system(size: 11)).foregroundStyle(.tertiary).monospacedDigit()
                 Spacer()
                 if canCloseAll, open.cards.count > 1 {
-                    Button("Close All") { open.close(open.cards.map(\.window).filter { !$0.session.hasUnsent }) }
+                    Button("Close All") { open.close(open.cards.map(\.window).filter { !$0.session.hasUnsent && $0.session.savesHistory }) }
                         .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
-                        .help("The conversations stay in the history. Windows with something unsent are left open.")
+                        .help("Windows with unsent or private messages stay open.")
                 }
             }
             .padding(.horizontal, 15)
@@ -151,7 +151,11 @@ struct OpenWindowsView: View {
                 VStack(spacing: 4) {
                     Color(nsColor: .windowBackgroundColor)
                         .overlay(alignment: .top) {
-                            if let picture = card.picture { Image(nsImage: picture).resizable().interpolation(.high).scaledToFill() }
+                            if session.savesHistory, let picture = card.picture {
+                                Image(nsImage: picture).resizable().interpolation(.high).scaledToFill()
+                            } else if !session.savesHistory {
+                                Image(systemName: "eye.slash").foregroundStyle(.secondary).padding(.top, 34)
+                            }
                         }
                         .frame(width: 100, height: 90, alignment: .top).clipShape(RoundedRectangle(cornerRadius: 7))
                         .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(isOver ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.separator), lineWidth: isOver ? 2 : 1))

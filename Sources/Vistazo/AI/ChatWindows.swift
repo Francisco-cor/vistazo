@@ -17,8 +17,10 @@ final class ChatWindows: NSObject, NSWindowDelegate {
     }
 
     /// About a capture, beside its area if there is room, and otherwise wherever it fits.
-    func ask(_ question: String, capture png: Data, near region: CGRect) {
-        let window = make(pool.new(capture: png))
+    func ask(_ question: String, capture png: Data, near region: CGRect, privately: Bool = false) {
+        let session = pool.new(capture: png)
+        session.setPrivate(privately)
+        let window = make(session)
         let area = (NSScreen.screens.first { $0.frame.intersects(region) } ?? .main)?.visibleFrame ?? region
         var frame = window.frame
         frame.origin.x = region.maxX + 16 + frame.width <= area.maxX ? region.maxX + 16 : region.minX - 16 - frame.width
@@ -54,7 +56,7 @@ final class ChatWindows: NSObject, NSWindowDelegate {
     /// Starts again in the same window. What there was stays in the history, and an answer that is arriving gets there too.
     private func clear(_ window: ChatWindow) {
         guard !window.session.isBlank else { return }
-        if !settings.keepHistory { window.session.stop() }
+        if !window.session.savesHistory { window.session.stop() }
         fill(window, with: pool.new(capture: nil))
         window.makeKeyAndOrderFront(nil)
     }
@@ -143,7 +145,12 @@ final class ChatWindow: EditablePanel {
         content.rootView = view
         buttons.rootView = AnyView(ChatButtons(session: session, settings: settings, onNew: { [weak self] in self?.onNew() }, onClear: { [weak self] in self?.onClear() }))
         // The first question names it.
-        naming = session.$conversation.map(\.title).removeDuplicates().sink { [weak self] in self?.title = $0.isEmpty ? String(localized: "New Conversation") : $0 }
+        naming = session.$conversation.map(\.title).combineLatest(session.$isPrivate, settings.$keepHistory)
+            .map { title, hidden, keep in
+                if hidden || !keep { return String(localized: "Private Conversation") }
+                return title.isEmpty ? String(localized: "New Conversation") : title
+            }
+            .removeDuplicates().sink { [weak self] in self?.title = $0 }
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -167,8 +174,8 @@ private struct ChatButtons: View {
     var body: some View {
         HStack(spacing: 10) {
             Button("Clear", systemImage: "eraser", action: onClear)
-                .help(settings.keepHistory ? "Start a new conversation in this window (⌘K). This one stays in the history."
-                                           : "Start a new conversation in this window (⌘K). The history is off, so this one is not kept.")
+                .help(session.savesHistory ? "Start a new conversation in this window (⌘K). This one stays in the history."
+                                           : "Start a new conversation in this window (⌘K). Unsaved messages will be lost.")
                 .disabled(session.isBlank)
             Button("New window", systemImage: "plus", action: onNew).help("Open another window with a new conversation (⌘N)")
         }

@@ -13,6 +13,18 @@ import Testing
                          characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: 0)!
     }
 
+    @Test func privateWindowHidesPreviewAndTitle() throws {
+        let chats = ChatWindows(settings: settings, pool: SessionPool(settings: settings, history: store))
+        chats.newConversation()
+        let window = try #require(chats.windows.first)
+        defer { window.close() }
+        window.session.setPrivate(true)
+        let open = OpenWindows()
+        open.show(chats.windows)
+        #expect(open.cards.count == 1 && open.cards.first?.picture == nil)
+        #expect(window.title == String(localized: "Private Conversation"))
+    }
+
     @Test func globalShortcutsDispatchSeparately() throws {
         #expect(Shortcut.standard.label == "⇧⌘2")
         #expect(Shortcut.conversation.label == "⇧⌘1")
@@ -293,6 +305,27 @@ import Testing
         #expect(chats.windows.isEmpty || chats.windows.count == 4 && picked != nil && front() == picked?.windowNumber)
     }
 
+    @Test func compactModelPickerFitsAndLoadsModelsInNarrowChat() async throws {
+        let chats = ChatWindows(settings: settings, pool: SessionPool(settings: settings, history: store))
+        chats.newConversation()
+        let window = try #require(chats.windows.first)
+        defer { window.close() }
+        window.setContentSize(CGSize(width: 340, height: 400))
+        try await Task.sleep(for: .milliseconds(250))
+        func picker(_ view: NSView) -> NSPopUpButton? {
+            if let button = view as? NSPopUpButton, button.isTransparent { return button }
+            return view.subviews.lazy.compactMap(picker).first
+        }
+        let content = try #require(window.contentView)
+        let button = try #require(picker(content))
+        let bounds = button.convert(button.bounds, to: content)
+        #expect(bounds.width > 60 && bounds.height >= 20 && content.bounds.contains(bounds))
+        let menu = try #require(button.menu)
+        // Populate the native menu without entering AppKit's modal tracking loop.
+        menu.delegate?.menuNeedsUpdate?(menu)
+        #expect(menu.items.count > 1)
+    }
+
     /// VISTAZO_SNAPSHOTS=folder swift test --filter windowSnapshot
     @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] != nil))
     func windowSnapshot() async throws {
@@ -304,6 +337,14 @@ import Testing
         chats.resume(c)
         try await Task.sleep(for: .milliseconds(900))
         try CanvasTests.picture(of: chats.windows[0].windowNumber, folder.appending(path: "c-table.png"))
+        chats.windows[0].session.setPrivate(true)
+        chats.windows[0].session.draft = "¿Puedes explicarlo?"
+        settings.webSearch = true
+        chats.windows[0].setContentSize(CGSize(width: 340, height: 400))
+        try await Task.sleep(for: .milliseconds(300))
+        try CanvasTests.picture(of: chats.windows[0].windowNumber, folder.appending(path: "c-private.png"))
+        chats.windows[0].session.setPrivate(false)
+        chats.windows[0].session.draft = ""
         chats.windows[0].setContentSize(CGSize(width: 700, height: 400))
         try await Task.sleep(for: .milliseconds(300))
         try CanvasTests.picture(of: chats.windows[0].windowNumber, folder.appending(path: "c-wide.png"))

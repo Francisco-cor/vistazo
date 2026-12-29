@@ -378,7 +378,7 @@ extension NetworkTests {
         #expect(1 + 2 + s.pending.count == ChatSession.maxPictures)
     }
 
-    @Test func picturesFromBeforeTheHistoryAreSaved() async throws {
+    @Test func privatePicturesStayPrivateWhenHistoryIsEnabled() async throws {
         FakeServer.reply = { _ in (200, Self.answer) }
         settings.keepHistory = false
         let s = session()
@@ -388,8 +388,34 @@ extension NetworkTests {
         settings.keepHistory = true
         s.send("Two")
         try await settle(s)
-        let name = try #require(s.conversation.messages[0].images?.first)
-        #expect(HistoryStore(folder: folder).image(name, of: s.conversation.id) != nil)
+        #expect(s.conversation.messages.count == 4)
+        #expect(!s.savesHistory)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    @Test func savedConversationStopsSavingAfterPrivateTurn() async throws {
+        FakeServer.reply = { _ in (200, Self.answer) }
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let s = session()
+        s.send("Saved")
+        try await settle(s)
+        let original = HistoryStore(folder: folder).conversations
+        #expect(original.first?.messages.count == 2)
+        settings.keepHistory = false
+        s.attach(CanvasTests.wallpaper(40, 30))
+        s.send("Private")
+        settings.keepHistory = true
+        try await settle(s)
+        s.send("Still private")
+        try await settle(s)
+        let reloaded = HistoryStore(folder: folder)
+        #expect(reloaded.conversations == original)
+        let name = try #require(s.conversation.messages[2].images?.first)
+        #expect(reloaded.image(name, of: s.conversation.id) == nil)
+        let next = session()
+        next.send("New chat")
+        try await settle(next)
+        #expect(HistoryStore(folder: folder).conversations.count == 2)
     }
 
     @Test func deleteAllIncludesUnreadableAndIncompleteHistory() throws {
@@ -434,6 +460,31 @@ extension NetworkTests {
         try await settle(ended)
         #expect(!ended.reachedPlanLimit && ended.error != nil)
         #expect(!settings[.chatgpt].hasKey)
+    }
+
+    @Test func privateChatDoesNotPersistOrAffectOtherChats() async throws {
+        FakeServer.reply = { _ in (200, Self.answer) }
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let s = session()
+        s.setPrivate(true)
+        s.setPrivate(false)
+        #expect(s.savesHistory)
+        s.setPrivate(true)
+        s.attach(CanvasTests.wallpaper(40, 30))
+        s.send("Private")
+        s.setPrivate(false)
+        try await settle(s)
+        #expect(s.isPrivate && s.hasPrivateTurns && s.conversation.messages.count == 2)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        let other = session()
+        other.send("Public")
+        try await settle(other)
+        other.setPrivate(true)
+        other.send("Private follow-up")
+        try await settle(other)
+        let saved = HistoryStore(folder: folder).conversations
+        #expect(settings.keepHistory && saved.count == 1)
+        #expect(saved.first?.title == "Public" && saved.first?.messages.count == 2)
     }
 
     @Test func historyCanBeOff() async throws {

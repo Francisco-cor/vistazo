@@ -5,12 +5,29 @@ import SwiftUI
 struct ModelPicker: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var local: LocalModels
+    var compact = false
+    @State private var hovering = false
     var openSettings: () -> Void
 
     var body: some View {
         HStack(spacing: 6) {
-            ModelButton(title: settings.currentModel?.name ?? String(localized: "No model")) {
+            let name = settings.currentModel?.name ?? String(localized: "No model")
+            let picker = ModelButton(title: name, compact: compact) {
                 ModelMenu(settings: settings, local: local, openSettings: openSettings)
+            }
+            if compact {
+                HStack(spacing: 5) {
+                    Text(verbatim: name).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                }
+                .accessibilityHidden(true)
+                .padding(.horizontal, 7).frame(height: 28)
+                .background(Color.primary.opacity(hovering ? 0.09 : 0), in: Capsule())
+                .overlay(picker)
+                .help(Text(verbatim: name))
+                .onHover { hovering = $0 }
+            } else {
+                picker
             }
             if let done = local.overallProgress {
                 ProgressView(value: done).progressViewStyle(.circular).controlSize(.small).help("Downloading a model")
@@ -22,6 +39,7 @@ struct ModelPicker: View {
 /// SwiftUI's menus cannot hold rows like `ModelRow`.
 private struct ModelButton: NSViewRepresentable {
     var title: String
+    var compact: Bool
     var content: () -> ModelMenu
 
     final class Button: NSPopUpButton {
@@ -60,6 +78,7 @@ private struct ModelButton: NSViewRepresentable {
         menu.delegate = context.coordinator
         menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
         button.menu = menu
+        button.isTransparent = compact
         button.setAccessibilityLabel(String(localized: "Model"))
         return button
     }
@@ -77,7 +96,9 @@ private struct ModelButton: NSViewRepresentable {
         button.setAccessibilityValue(title)
         button.invalidateIntrinsicContentSize()
     }
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: Button, context: Context) -> CGSize? { nsView.intrinsicContentSize }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: Button, context: Context) -> CGSize? {
+        compact ? proposal.replacingUnspecifiedDimensions() : nsView.intrinsicContentSize
+    }
 }
 
 /// What the menu holds, and what its items do.
