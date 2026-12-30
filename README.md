@@ -181,8 +181,8 @@ swift test --filter realModels
 | ⌘C · ⌘S · ⇧⌘S | Copy · Save · Save As |
 | ⌘Z · ⇧⌘Z · Delete | Undo · Redo · Delete the selected drawing |
 | Tab · ⇧Tab | Choose a window, then the next or the previous one |
-| Arrows (with ⇧, 10 points) | Start an area without the mouse; move it or the selected drawing |
-| ⌥ and arrows (with ⇧, 10 points) | Change the size of the area |
+| Arrows (with ⇧, 10 points) | Start an area without the mouse; move it or the selected drawing. Hold them to go faster |
+| ⌥ and arrows (with ⇧, 10 points) | Change the size of the area. Hold them to go faster |
 | ⌘T | Translate the text of the area, or show the original again (macOS 26) |
 | ⇧ while dragging | Square, circle, or a line at 45° |
 | Esc | Close the question, then cancel |

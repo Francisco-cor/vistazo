@@ -65,6 +65,12 @@ final class CanvasView: NSView, NSTextViewDelegate {
         return hit == nil ? nil : self
     }
 
+    override func viewWillMove(toWindow new: NSWindow?) {
+        super.viewWillMove(toWindow: new)
+        // The display link keeps the view alive.
+        if new == nil { stopHolding() }
+    }
+
     func refresh() {
         subviews.first { $0 is InkView }?.needsDisplay = true
         needsLayout = true
@@ -200,6 +206,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
     }
 
     override func mouseDown(with event: NSEvent) {
+        stopHolding()
         let p = location(event)
         pointer = p
         window?.makeKey()
@@ -408,12 +415,15 @@ final class CanvasView: NSView, NSTextViewDelegate {
         case 53 where isEmbedded: escape()
         case 48 where canPickWindow: pickWindow(backwards: event.modifierFlags.contains(.shift))
         case 123...126:
-            let way: (CGFloat, CGFloat) = switch event.keyCode { case 123: (-step, 0); case 124: (step, 0); case 125: (0, step); default: (0, -step) }
+            // While it is held it moves by itself: the repetition of the keyboard is slow, and each one has its own.
+            if event.isARepeat, hold != nil { return }
+            let way = Self.way(event.keyCode)
+            defer { startHolding(event) }
             if model.region == nil {
                 // Something to start from, without the mouse.
                 model.activated()
                 model.region = bounds.insetBy(dx: bounds.width / 4, dy: bounds.height / 4).integral
-            } else if event.modifierFlags.contains(.option), model.selectedID == nil { resize(way.0, way.1) } else { nudge(way.0, way.1) }
+            } else if event.modifierFlags.contains(.option), model.selectedID == nil { resize(way.dx * step, way.dy * step) } else { nudge(way.dx * step, way.dy * step, undoable: hold == nil) }
         default:
             // With the question box open, typing goes to it.
             if model.isAsking, model.region != nil, event.modifierFlags.isDisjoint(with: [.command, .control]),
@@ -468,9 +478,82 @@ final class CanvasView: NSView, NSTextViewDelegate {
         model.region = r
     }
 
-    private func nudge(_ dx: CGFloat, _ dy: CGFloat) {
+    // MARK: Held arrows
+
+    /// The arrows that are down, and what is left of a point.
+    private struct Hold {
+        var keys: Set<UInt16>
+        var modifiers: NSEvent.ModifierFlags
+        var time = 0.0
+        var rest = CGVector.zero
+    }
+    private var hold: Hold?
+    private var ticks: CADisplayLink?
+    /// A short press is one step, and never the start of a movement.
+    static let holdDelay = 0.22
+
+    private static func way(_ key: UInt16) -> CGVector {
+        switch key { case 123: CGVector(dx: -1, dy: 0); case 124: CGVector(dx: 1, dy: 0); case 125: CGVector(dx: 0, dy: 1); default: CGVector(dx: 0, dy: -1) }
+    }
+
+    private func startHolding(_ event: NSEvent) {
+        if hold == nil { hold = Hold(keys: [event.keyCode], modifiers: event.modifierFlags) } else { hold?.keys.insert(event.keyCode) }
+        guard ticks == nil else { return }
+        ticks = displayLink(target: self, selector: #selector(tick))
+        ticks?.add(to: .main, forMode: .common)
+    }
+    @objc private func tick(_ link: CADisplayLink) { moveHeld(for: link.targetTimestamp - link.timestamp) }
+
+    /// Slow at first, to be exact, and across a display in about a second and a half.
+    func moveHeld(for seconds: Double) {
+        guard var h = hold else { return }
+        // Seconds without a frame are not a jump.
+        let seconds = min(seconds, 0.05)
+        h.time += seconds
+        defer { if hold != nil { hold = h } }
+        guard h.time > Self.holdDelay else { return }
+        if !model.isDragging {
+            // As with the mouse: the bars would only follow it late.
+            window?.makeFirstResponder(self)
+            model.isDragging = true
+        }
+        let speed = min(2000, 150 + 1600 * (h.time - Self.holdDelay)) * (h.modifiers.contains(.shift) ? 2 : 1)
+        for way in h.keys.map(Self.way) {
+            h.rest.dx += way.dx * speed * seconds
+            h.rest.dy += way.dy * speed * seconds
+        }
+        let dx = h.rest.dx.rounded(.towardZero), dy = h.rest.dy.rounded(.towardZero)
+        guard dx != 0 || dy != 0 else { return }
+        h.rest.dx -= dx
+        h.rest.dy -= dy
+        if h.modifiers.contains(.option), model.selectedID == nil { resize(dx, dy) } else { nudge(dx, dy, undoable: false) }
+    }
+
+    override func keyUp(with event: NSEvent) {
+        guard (123...126).contains(event.keyCode) else { return super.keyUp(with: event) }
+        hold?.keys.remove(event.keyCode)
+        if hold?.keys.isEmpty != false { stopHolding() }
+    }
+    override func flagsChanged(with event: NSEvent) {
+        hold?.modifiers = event.modifierFlags
+        // With ⌘ down, macOS does not say when another key goes up.
+        if event.modifierFlags.contains(.command) { stopHolding() }
+        super.flagsChanged(with: event)
+    }
+
+    /// Also when the window loses the keyboard, because then nobody says that the key went up.
+    func stopHolding() {
+        ticks?.invalidate()
+        ticks = nil
+        guard hold != nil else { return }
+        hold = nil
+        if case .none = drag { model.isDragging = false }
+    }
+
+    private func nudge(_ dx: CGFloat, _ dy: CGFloat, undoable: Bool) {
         if let id = model.selectedID, var a = model.document[id] {
-            model.document.checkpoint()
+            // All of a held key is one step to undo.
+            if undoable { model.document.checkpoint() }
             a.translate(by: CGSize(width: dx, height: dy))
             model.document.replace(a)
         } else if let region = model.region {

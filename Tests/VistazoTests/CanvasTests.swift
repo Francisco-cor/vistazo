@@ -71,8 +71,10 @@ import Testing
     }
 
     private func press(_ code: UInt16, _ flags: NSEvent.ModifierFlags = []) {
-        panel.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil,
-                                         characters: code == 48 ? "\t" : "", charactersIgnoringModifiers: code == 48 ? "\t" : "", isARepeat: false, keyCode: code)!)
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            panel.sendEvent(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                                             characters: code == 48 ? "\t" : "", charactersIgnoringModifiers: code == 48 ? "\t" : "", isARepeat: false, keyCode: code)!)
+        }
     }
 
     @Test func theAreaCanBeChosenWithoutTheMouse() {
@@ -88,6 +90,54 @@ import Testing
         model.region = nil
         press(125)
         #expect(model.region.map { canvas.bounds.contains($0) && $0.width > 100 } == true)
+    }
+
+    private func arrow(_ code: UInt16, down: Bool = true, _ flags: NSEvent.ModifierFlags = [], isRepeat: Bool = false) {
+        panel.sendEvent(NSEvent.keyEvent(with: down ? .keyDown : .keyUp, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                                         characters: "", charactersIgnoringModifiers: "", isARepeat: isRepeat, keyCode: code)!)
+    }
+
+    /// It does not depend on how fast the keyboard repeats.
+    @Test func aHeldArrowSpeedsUp() {
+        panel.makeFirstResponder(canvas)
+        model.region = CGRect(x: 0, y: 100, width: 100, height: 100)
+        arrow(124)
+        #expect(model.region?.minX == 1)
+        // A short press is one point.
+        canvas.moveHeld(for: 0.05); canvas.moveHeld(for: 0.05)
+        arrow(124, isRepeat: true)
+        #expect(model.region?.minX == 1 && !model.isDragging)
+        for _ in 0..<60 { canvas.moveHeld(for: 1.0 / 60) }
+        let early = model.region!.minX
+        #expect(early > 200 && early < 900 && early == early.rounded() && model.isDragging)
+        for _ in 0..<120 { canvas.moveHeld(for: 1.0 / 60) }
+        #expect(model.region!.maxX == canvas.bounds.maxX)
+        arrow(124, down: false)
+        let end = model.region
+        canvas.moveHeld(for: 0.05)
+        #expect(model.region == end && !model.isDragging)
+
+        // Two at once, resizing.
+        model.region = CGRect(x: 0, y: 0, width: 100, height: 100)
+        arrow(124, .option); arrow(125, .option)
+        for _ in 0..<40 { canvas.moveHeld(for: 1.0 / 60) }
+        #expect(model.region!.width > 200 && model.region!.width == model.region!.height && model.region!.origin == .zero)
+        // The window loses the keyboard: nobody says that the keys went up.
+        panel.resignKey()
+        let left = model.region
+        canvas.moveHeld(for: 0.05)
+        #expect(model.region == left && !model.isDragging)
+
+        // A drawing: one step to undo, however long it was held.
+        model.document.add(Annotation(tool: .rectangle, points: [.zero, CGPoint(x: 50, y: 50)], style: InkStyle()))
+        model.tool = .move
+        model.select(model.document.annotations[0].id)
+        arrow(125)
+        for _ in 0..<60 { canvas.moveHeld(for: 1.0 / 60) }
+        arrow(125, down: false)
+        #expect(model.document.annotations[0].frame.minY > 100)
+        model.undo()
+        #expect(model.document.annotations[0].frame.minY == 0)
     }
 
     /// Nothing of the frozen screen stays after Esc, nor in memory.

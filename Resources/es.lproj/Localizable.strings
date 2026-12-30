@@ -318,8 +318,14 @@
 "The captures and answers are erased from this Mac, also the locked ones. This cannot be undone." = "Las capturas y las respuestas se borran de este Mac, también las protegidas. No se puede deshacer.";
 "The private conversations stay locked" = "Las conversaciones privadas siguen protegidas";
 "%lld cannot be opened on this Mac" = "%lld no se pueden abrir en este Mac";
-"Unlock %lld…" = "Desbloquear %lld…";
+"Unlock…" = "Desbloquear…";
+"%lld saved" = "%lld guardadas";
+"No private conversations" = "No hay conversaciones privadas";
+"Press the eye beside the question to make a conversation private." = "Pulsa el ojo junto a la pregunta para que una conversación sea privada.";
 "Private" = "Privadas";
 "Lock" = "Bloquear";
 "Lock the private conversations" = "Bloquear las conversaciones privadas";
 "Private conversation. It is saved encrypted, and only opens with Touch ID or your password. The selected provider still receives it." = "Conversación privada. Se guarda cifrada y solo se abre con Touch ID o tu contraseña. El proveedor elegido la recibe igualmente.";
+"Conversations" = "Conversaciones";
+"Delete all the private conversations?" = "¿Eliminar todas las conversaciones privadas?";
+"The rest of the history stays. This cannot be undone." = "El resto del historial se conserva. No se puede deshacer.";

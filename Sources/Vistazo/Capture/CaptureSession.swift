@@ -21,11 +21,18 @@ final class OverlayPanel: NSPanel {
     }
 
     override var canBecomeKey: Bool { true }
+    override func resignKey() {
+        super.resignKey()
+        canvas.stopHolding()
+    }
 
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, event.keyCode == 53, (firstResponder as? NSTextView)?.hasMarkedText() != true {
             return canvas.escape()
         }
+        // The key may go up in the question, after going down here.
+        if event.type == .keyUp, (123...126).contains(event.keyCode) { canvas.keyUp(with: event) }
+        if event.type == .flagsChanged, firstResponder !== canvas { canvas.flagsChanged(with: event) }
         // Delete and the arrows have nothing to do in an empty question.
         if event.type == .keyDown, [51, 117, 123, 124, 125, 126].contains(event.keyCode) || event.keyCode == 48 && canvas.canPickWindow, canvas.isAwaitingQuestion { return canvas.keyDown(with: event) }
         super.sendEvent(event)
