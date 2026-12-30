@@ -69,7 +69,7 @@ English and Spanish.
 
 ## Install
 
-There is no signed download yet, so build it with Xcode 26 or later:
+There is no signed download yet, so build it with Xcode 27. With Xcode 26, use `scripts/build-app.sh --no-local`:
 
 ```sh
 git clone https://github.com/Francisco-cor/vistazo.git
