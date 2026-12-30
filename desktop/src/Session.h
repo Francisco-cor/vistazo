@@ -25,7 +25,8 @@ private:
     void copy(Overlay *from);
     void pin(Overlay *from);
     void close();
-    bool pinThroughX11(const QImage &image, QSize size, QPoint position);
+    void pinHere(const QImage &image, qreal scale, QScreen *screen, QPoint position);
+    bool pinThroughX11(const QImage &image, QSize size, QScreen *screen, QPoint position);
     QList<Overlay *> windows;
     bool isCapturing = false;
 };

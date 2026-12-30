@@ -6,6 +6,7 @@
 #include <QDBusMetaType>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
 #include <QDebug>
 #include <QFile>
 #include <QGuiApplication>
@@ -60,6 +61,9 @@ void PortalRequest::call(const QString &interface, const QString &method, QVaria
     const QString sender = bus.baseService().mid(1).replace('.', '_');
     bus.connect(service, path + "/request/" + sender + "/" + handle, "org.freedesktop.portal.Request", "Response",
                 request, SLOT(response(uint, QVariantMap)));
+    // If the portal dies, no answer comes, and the app would wait for this capture forever.
+    auto *alive = new QDBusServiceWatcher(service, bus, QDBusServiceWatcher::WatchForUnregistration, request);
+    connect(alive, &QDBusServiceWatcher::serviceUnregistered, request, [request] { request->finish(2, {}, QStringLiteral("The desktop portal closed.")); });
     auto message = QDBusMessage::createMethodCall(service, path, interface, method);
     message.setArguments(arguments << options);
     auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(message), request);

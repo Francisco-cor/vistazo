@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QCursor>
 #include <QGuiApplication>
+#include <QPointer>
 #include <QProcess>
 
 Session::~Session() { qDeleteAll(windows); }
@@ -55,20 +56,30 @@ void Session::pin(Overlay *from) {
     QScreen *screen = from->screen();
     const QPoint position = screen->geometry().topLeft() + area.topLeft().toPoint();
     close();
-    if (Shell::pinsNeedX11() && pinThroughX11(image, area.size().toSize(), position)) return;
-    auto *pin = new Pin(image, image.width() / area.width(), screen);
+    if (Shell::pinsNeedX11() && pinThroughX11(image, area.size().toSize(), screen, position)) return;
+    pinHere(image, image.width() / area.width(), screen, position);
+}
+
+void Session::pinHere(const QImage &image, qreal scale, QScreen *screen, QPoint position) {
+    auto *pin = new Pin(image, scale, screen);
     if (!pin->showAt(position)) emit failed(tr("This desktop does not let apps stay on top. Use “Always on Top” in the window's menu."));
 }
 
 /// Another process of this app, because one process cannot use both systems. It ends with this one.
-bool Session::pinThroughX11(const QImage &image, QSize size, QPoint position) {
-    QByteArray png;
-    QBuffer buffer(&png);
+bool Session::pinThroughX11(const QImage &image, QSize size, QScreen *screen, QPoint position) {
+    QByteArray data;
+    QBuffer buffer(&data);
     buffer.open(QIODevice::WriteOnly);
-    if (!image.save(&buffer, "PNG")) return false;
+    // Not PNG: it only goes through a pipe, and compressing a 4K capture took 0.4 s.
+    if (!image.save(&buffer, "BMP")) return false;
     auto *child = new QProcess(this);
     child->setProcessChannelMode(QProcess::ForwardedChannels);
-    connect(child, &QProcess::finished, child, &QObject::deleteLater);
+    connect(child, &QProcess::finished, this, [this, child, image, size, screen = QPointer(screen), position](int code, QProcess::ExitStatus status) {
+        child->deleteLater();
+        // Without XWayland, better a normal window than a lost capture.
+        if (code == 0 && status == QProcess::NormalExit) return;
+        pinHere(image, qreal(image.width()) / size.width(), screen ? screen.data() : QGuiApplication::primaryScreen(), position);
+    });
     // The sizes that it gets are already the real ones of X11.
     auto environment = QProcessEnvironment::systemEnvironment();
     environment.insert("QT_ENABLE_HIGHDPI_SCALING", "0");
@@ -81,7 +92,7 @@ bool Session::pinThroughX11(const QImage &image, QSize size, QPoint position) {
         return false;
     }
     // Through the pipe, so that the capture is never on the disk.
-    child->write(png);
+    child->write(data);
     child->closeWriteChannel();
     return true;
 }

@@ -77,7 +77,7 @@ int main(int argc, char **argv) {
         const QStringList box = options.value(pinned).split(',');
         QFile input;
         QImage picture;
-        if (box.size() == 5 && input.open(stdin, QIODevice::ReadOnly)) picture.loadFromData(input.readAll(), "PNG");
+        if (box.size() == 5 && input.open(stdin, QIODevice::ReadOnly)) picture.loadFromData(input.readAll(), "BMP");
         if (picture.isNull() || box[2].toInt() < 1 || box[4].toInt() < 1) return 1;
         app.setQuitOnLastWindowClosed(true);
         // With a fractional scale, GNOME gives X11 a desktop larger than the one of Wayland, often double.

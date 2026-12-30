@@ -29,7 +29,10 @@ On GNOME 51.2 on Wayland (Fedora 45, in a virtual machine), with one display at 
 dragged to the other display. The arrow and the exact pixels of the copy were checked at 100%.
 
 **Not tested yet:** Windows with several displays at different scales, and the workflow in `desktop.yml`, which uses MSVC.
-After the changes for GNOME, KDE was tested only in a nested KWin, and Windows was not tested again.
+After the changes for GNOME, Windows was tested again, and KDE only in a nested KWin.
+
+**Known problem:** if the desktop portal restarts, the shortcut on Linux is lost until Vistazo is opened again. A capture that was
+waiting should be given up, but that was not tried.
 
 ## What was learnt
 
