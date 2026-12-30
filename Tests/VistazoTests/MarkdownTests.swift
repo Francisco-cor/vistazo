@@ -24,17 +24,28 @@ private func outline(_ block: Markdown.Block) -> String {
     case .table(let t): return "table(" + t.rows.map { $0.map(plain).joined(separator: "|") }.joined(separator: " ; ") + ")"
     }
 }
+// In small steps, because older compilers give up on long expressions.
 private func plain(_ pieces: [Markdown.Piece]) -> String {
-    pieces.map { p in
-        switch p {
-        case .formula(let f): "⟨\(f)⟩"
-        case .text(let t): t.runs.map { r in
-            let s = String(t[r.range].characters), i = r.inlinePresentationIntent ?? []
-            let m = (i.contains(.stronglyEmphasized) ? "**" : "") + (i.contains(.emphasized) ? "_" : "") + (i.contains(.strikethrough) ? "~~" : "") + (i.contains(.code) ? "`" : "")
-            return m + s + String(m.reversed()) + (r.link.map { "→\($0.host() ?? "")" } ?? "") + (r.baselineOffset.map { $0 > 0 ? "↑" : "↓" } ?? "")
-        }.joined()
+    var out = ""
+    for piece in pieces {
+        switch piece {
+        case .formula(let f): out += "⟨\(f)⟩"
+        case .text(let t): for run in t.runs { out += plain(run, in: t) }
         }
-    }.joined()
+    }
+    return out
+}
+private func plain(_ run: AttributedString.Runs.Run, in text: AttributedString) -> String {
+    let intent = run.inlinePresentationIntent ?? []
+    var mark = ""
+    if intent.contains(.stronglyEmphasized) { mark += "**" }
+    if intent.contains(.emphasized) { mark += "_" }
+    if intent.contains(.strikethrough) { mark += "~~" }
+    if intent.contains(.code) { mark += "`" }
+    var out = mark + String(text[run.range].characters) + String(mark.reversed())
+    if let link = run.link { out += "→" + (link.host() ?? "") }
+    if let offset = run.baselineOffset { out += offset > 0 ? "↑" : "↓" }
+    return out
 }
 
 @Suite struct MarkdownTests {
