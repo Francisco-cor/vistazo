@@ -23,6 +23,18 @@ enum RegionGrip: CaseIterable {
 }
 
 enum Geometry {
+    /// What is left of `bounds` around `hole`, in pieces that do not overlap.
+    static func around(_ hole: CGRect, in bounds: CGRect) -> [CGRect] {
+        let h = hole.intersection(bounds)
+        guard !h.isNull else { return [bounds] }
+        return [
+            CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: h.minY - bounds.minY),
+            CGRect(x: bounds.minX, y: h.maxY, width: bounds.width, height: bounds.maxY - h.maxY),
+            CGRect(x: bounds.minX, y: h.minY, width: h.minX - bounds.minX, height: h.height),
+            CGRect(x: h.maxX, y: h.minY, width: bounds.maxX - h.maxX, height: h.height),
+        ].filter { !$0.isEmpty }
+    }
+
     static func rect(_ a: CGPoint, _ b: CGPoint) -> CGRect {
         CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(a.x - b.x), height: abs(a.y - b.y))
     }

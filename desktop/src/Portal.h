@@ -1,9 +1,11 @@
 #pragma once
 #include <QDBusObjectPath>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QObject>
 #include <QVariantMap>
 #include <functional>
+class QDBusServiceWatcher;
 
 /// XDG desktop portal: how a Wayland app takes a capture and registers a global shortcut.
 namespace Portal {
@@ -41,4 +43,6 @@ private slots:
 
 private:
     QString session, id;
+    QDBusServiceWatcher *watcher = nullptr;
+    QElapsedTimer sinceBind;
 };

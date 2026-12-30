@@ -104,6 +104,7 @@ final class CaptureSession {
     private let onEnd: () -> Void
     private var panels: [(model: EditorModel, panel: OverlayPanel)] = []
     private var cancelExtraction: (() -> Void)?
+    private(set) var saving: Task<Void, Never>?
     var showSaveError: (Error) -> Void = { NSAlert(error: $0).runModal() }
     /// The tests change these.
     var readText: (CGImage) async throws -> String
@@ -234,6 +235,8 @@ final class CaptureSession {
         case .openSettings: close(); return onSettings()
         default: break
         }
+        // The editor stays until the file is written, and pressing again must not write another.
+        guard saving == nil else { return }
         guard let image = model.render() else { return NSSound.beep() }
         let scale = model.capture.scale, screen = model.capture.screen
 
@@ -243,16 +246,21 @@ final class CaptureSession {
         }
 
         func save(copy: Bool = false) {
-            do {
-                let png = try Output.save(image, scale: scale, folder: settings.saveFolder, screen: screen)
-                finish()
-                if copy { Output.copy(image, png: png, scale: scale, screen: screen) }
-            } catch {
-                // The overlay sits above modal alerts.
-                panels.forEach { $0.panel.orderOut(nil) }
-                showSaveError(error)
-                panels.forEach { $0.panel.orderFrontRegardless() }
-                panel.makeKey()
+            saving = Task {
+                defer { saving = nil }
+                do {
+                    let png = try await Output.save(image, scale: scale, folder: settings.saveFolder, screen: screen)
+                    // Closed with Esc in the meantime: the file is there, but nothing else has to happen.
+                    guard !panels.isEmpty else { return }
+                    finish()
+                    if copy { Output.copy(image, png: png, scale: scale, screen: screen) }
+                } catch {
+                    // The overlay sits above modal alerts.
+                    panels.forEach { $0.panel.orderOut(nil) }
+                    showSaveError(error)
+                    panels.forEach { $0.panel.orderFrontRegardless() }
+                    if !panels.isEmpty { panel.makeKey() }
+                }
             }
         }
 

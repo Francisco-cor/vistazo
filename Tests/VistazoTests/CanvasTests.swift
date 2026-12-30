@@ -486,7 +486,39 @@ import Testing
         #expect(fresh.model.region == region)
     }
 
-    @Test func failedSaveKeepsEditorOpenForRetry() throws {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_BENCHMARK"] != nil))
+    func drawingWhileTypingAndDragging() {
+        panel.orderFrontRegardless()
+        defer { panel.orderOut(nil) }
+        model.region = CGRect(x: 100, y: 100, width: 600, height: 400)
+        model.document.add(Annotation(tool: .arrow, points: [CGPoint(x: 150, y: 150), CGPoint(x: 500, y: 400)], style: InkStyle()))
+        func median(_ change: (Int) -> Void) -> Duration {
+            (0..<40).map { i in
+                change(i)
+                return ContinuousClock().measure {
+                    canvas.refresh()
+                    panel.displayIfNeeded()
+                    CATransaction.flush()
+                }
+            }.sorted()[20]
+        }
+        _ = median { _ in }
+        print("BENCH typing a question", median { model.question = String(repeating: "x", count: $0) })
+        model.isDragging = true
+        print("BENCH moving the area", median { model.region?.origin.x = 100 + CGFloat($0) * 5 })
+    }
+
+    @Test func theClipboardHasTheImageBeforeItIsEncoded() throws {
+        let board = NSPasteboard(name: .init("VistazoTests-\(UUID().uuidString)"))
+        defer { board.releaseGlobally(); Toast.hide() }
+        let image = Self.wallpaper(2000, 1200)
+        Output.copy(image, scale: 2, to: board, screen: model.capture.screen)
+        #expect(board.types?.contains(.png) == true)
+        let pasted = try #require(board.data(forType: .png).flatMap(ImageFile.load))
+        #expect(pasted.width == 2000 && pasted.height == 1200)
+    }
+
+    @Test func failedSaveKeepsEditorOpenForRetry() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder); Toast.hide() }
@@ -504,13 +536,19 @@ import Testing
         let region = CGRect(x: 10, y: 10, width: 100, height: 100)
         editor.region = region
         editor.perform(.save)
+        await capture.saving?.value
         for action in [AcceptAction.save, .both] {
             settings.acceptAction = action
             editor.perform(.accept)
+            await capture.saving?.value
         }
         #expect(errors == 3 && !ended && overlay.isVisible && editor.region == region)
         settings.saveFolder = folder
+        // Twice in a row writes one file.
         editor.perform(.save)
+        editor.perform(.save)
+        #expect(!ended)
+        await capture.saving?.value
         #expect(ended && errors == 3)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".png") }.count == 1)
     }

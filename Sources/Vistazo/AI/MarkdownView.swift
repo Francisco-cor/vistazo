@@ -123,18 +123,25 @@ private struct TableView: View {
         }
     }
 
+    /// Apart from the grid, because older compilers give up on the whole expression.
+    private func view(_ cell: [Markdown.Piece], isHeader: Bool, side: Markdown.Table.Alignment) -> some View {
+        let text: TextAlignment = side == .right ? .trailing : side == .center ? .center : .leading
+        let place: Alignment = side == .right ? .topTrailing : side == .center ? .top : .topLeading
+        let fill = isHeader ? AnyShapeStyle(.quaternary.opacity(0.5)) : AnyShapeStyle(.clear)
+        return FormulaImage.text(cell, size: 12).font(isHeader ? .callout.weight(.semibold) : .callout)
+            .multilineTextAlignment(text)
+            .padding(.horizontal, 9).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: place)
+            .background(fill)
+            .overlay(alignment: .top) { if !isHeader { Divider() } }
+    }
+
     private var grid: some View {
         ScrollView(.horizontal) {
             TableLayout(columns: table.columns.count, width: width) {
                 ForEach(Array(table.rows.enumerated()), id: \.offset) { row, cells in
                     ForEach(Array(cells.enumerated()), id: \.offset) { column, cell in
-                        let side = table.columns[column]
-                        FormulaImage.text(cell, size: 12).font(row == 0 ? .callout.weight(.semibold) : .callout)
-                            .multilineTextAlignment(side == .right ? .trailing : side == .center ? .center : .leading)
-                            .padding(.horizontal, 9).padding(.vertical, 6)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: side == .right ? .topTrailing : side == .center ? .top : .topLeading)
-                            .background(row == 0 ? AnyShapeStyle(.quaternary.opacity(0.5)) : AnyShapeStyle(.clear))
-                            .overlay(alignment: .top) { if row > 0 { Divider() } }
+                        view(cell, isHeader: row == 0, side: table.columns[column])
                     }
                 }
             }

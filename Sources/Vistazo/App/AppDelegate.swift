@@ -147,8 +147,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Windows
 
     private func ask(_ image: CGImage, scale: CGFloat, question: String, near region: CGRect, privately: Bool) {
-        guard let png = ImageFile.png(image, scale: scale) else { return alert(AIError.badImage) }
-        chats.ask(question, capture: png, near: region, privately: privately)
+        Task {
+            guard let png = await Task.detached(priority: .userInitiated, operation: { ImageFile.png(image, scale: scale) }).value else { return alert(AIError.badImage) }
+            chats.ask(question, capture: png, near: region, privately: privately)
+        }
     }
 
     private func openHistory() {

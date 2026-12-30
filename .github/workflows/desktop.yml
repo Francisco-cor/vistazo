@@ -10,13 +10,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install aqtinstall
-      - run: aqt install-qt windows desktop 6.11.3 win64_msvc2022_64 -O "$RUNNER_TEMP/qt" --archives qtbase
+      - run: aqt install-qt windows desktop 6.10.3 win64_msvc2022_64 -O "$RUNNER_TEMP/qt" --archives qtbase
         shell: bash
-      - run: cmake -S desktop -B build -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/qt/6.11.3/msvc2022_64"
+      - run: cmake -S desktop -B build -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/qt/6.10.3/msvc2022_64"
         shell: bash
       - run: cmake --build build --config Release
       # The real capture and the real shortcut are only tested here.
       - run: |
-          export PATH="$(cygpath "$RUNNER_TEMP")/qt/6.11.3/msvc2022_64/bin:$PATH"
+          export PATH="$(cygpath "$RUNNER_TEMP")/qt/6.10.3/msvc2022_64/bin:$PATH"
           ctest --test-dir build -C Release --output-on-failure --timeout 120
         shell: bash

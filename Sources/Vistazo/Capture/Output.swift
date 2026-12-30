@@ -5,25 +5,40 @@ import UniformTypeIdentifiers
 /// Copy, save, share and read the text of a finished capture.
 @MainActor
 enum Output {
-    /// `png` is the file if it was already made.
-    static func copy(_ image: CGImage, png: Data? = nil, scale: CGFloat, screen: NSScreen) {
-        guard let png = png ?? ImageFile.png(image, scale: scale) else { return fail(screen) }
-        let board = NSPasteboard.general
+    /// `png` is the file if it was already made. If not, it is made in the background, because a 5K capture takes
+    /// 0.4 s. The clipboard has it from the start: whoever pastes sooner waits for it.
+    static func copy(_ image: CGImage, png: Data? = nil, scale: CGFloat, to board: NSPasteboard = .general, screen: NSScreen) {
+        let item = NSPasteboardItem()
+        if let png {
+            item.setData(png, forType: .png)
+        } else {
+            let promise = PromisedImage { ImageFile.png(image, scale: scale) }
+            promises.append(promise)
+            promise.onEnd = { ended in promises.removeAll { $0 === ended } }
+            item.setDataProvider(promise, forTypes: [.png])
+        }
         board.clearContents()
-        board.setData(png, forType: .png)
+        guard board.writeObjects([item]) else { return fail(screen) }
         Toast.show("Copied to the clipboard", symbol: "doc.on.doc", image: image, on: screen)
     }
+    private static var promises: [PromisedImage] = []
 
+    /// Encodes and writes in the background. Returns the file, to copy it too.
     @discardableResult
-    static func save(_ image: CGImage, scale: CGFloat, folder: URL, screen: NSScreen) throws -> Data {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var url = folder.appending(path: fileName + ".png")
-        var n = 2
-        while FileManager.default.fileExists(atPath: url.path) {
-            url = folder.appending(path: "\(fileName) (\(n)).png")
-            n += 1
-        }
-        let png = try write(image, scale, to: url)
+    static func save(_ image: CGImage, scale: CGFloat, folder: URL, screen: NSScreen) async throws -> Data {
+        let name = fileName
+        let (png, url) = try await Task.detached(priority: .userInitiated) {
+            guard let png = ImageFile.png(image, scale: scale) else { throw AIError.badImage }
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            var url = folder.appending(path: name + ".png")
+            var n = 2
+            while FileManager.default.fileExists(atPath: url.path) {
+                url = folder.appending(path: "\(name) (\(n)).png")
+                n += 1
+            }
+            try png.write(to: url, options: .atomic)
+            return (png, url)
+        }.value
         Toast.show("Saved in \(folder.lastPathComponent)", symbol: "checkmark.circle", image: image, on: screen) {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }
@@ -101,11 +116,9 @@ enum Output {
         Toast.show("The image could not be prepared.", symbol: "exclamationmark.triangle", on: screen)
     }
 
-    @discardableResult
-    private static func write(_ image: CGImage, _ scale: CGFloat, to url: URL) throws -> Data {
+    private static func write(_ image: CGImage, _ scale: CGFloat, to url: URL) throws {
         guard let data = ImageFile.png(image, scale: scale) else { throw AIError.badImage }
         try data.write(to: url, options: .atomic)
-        return data
     }
 
     /// Another app may still have a shared capture open, so it is deleted a day later.
@@ -132,6 +145,28 @@ enum Output {
         f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
         return "Vistazo " + f.string(from: .now).replacingOccurrences(of: " at ", with: " ")
     }
+}
+
+/// A picture that is in the clipboard while it is still being encoded.
+final class PromisedImage: NSObject, NSPasteboardItemDataProvider {
+    private final class Result: @unchecked Sendable { var data: Data? }
+    private let result = Result()
+    private let work: DispatchWorkItem
+    /// Another copy took its place.
+    var onEnd: (PromisedImage) -> Void = { _ in }
+
+    init(_ make: @escaping () -> Data?) {
+        let result = result
+        work = DispatchWorkItem(qos: .userInitiated) { result.data = make() }
+        super.init()
+        DispatchQueue.global(qos: .userInitiated).async(execute: work)
+    }
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        work.wait()
+        if let data = result.data { item.setData(data, forType: type) }
+    }
+    func pasteboardFinishedWithDataProvider(_ pasteboard: NSPasteboard) { onEnd(self) }
 }
 
 /// A brief notice in the corner of the screen.

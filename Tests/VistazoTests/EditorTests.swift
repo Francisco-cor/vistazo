@@ -120,6 +120,16 @@ private let green = InkStyle(color: InkColor(red: 0, green: 1, blue: 0), width: 
 }
 
 @Suite struct GeometryTests {
+    @Test func whatIsAroundAnAreaCoversTheRestOnce() {
+        let bounds = CGRect(x: 0, y: 0, width: 100, height: 80)
+        for hole in [CGRect(x: 10, y: 20, width: 30, height: 40), CGRect(x: -5, y: 70, width: 200, height: 50), bounds, CGRect(x: 200, y: 0, width: 5, height: 5)] {
+            let parts = Geometry.around(hole, in: bounds), inside = hole.intersection(bounds)
+            let area = { (r: CGRect) in r.isNull ? 0 : r.width * r.height }
+            #expect(parts.reduce(0) { $0 + area($1) } == area(bounds) - area(inside))
+            #expect(parts.allSatisfy { !$0.intersects(hole) && bounds.contains($0) })
+        }
+    }
+
     private let area = CGRect(x: 0, y: 0, width: 1000, height: 800)
     private let tools = CGSize(width: 500, height: 50), actions = CGSize(width: 700, height: 50)
 

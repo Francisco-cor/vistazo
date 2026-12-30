@@ -108,9 +108,11 @@ final class CanvasView: NSView, NSTextViewDelegate {
 
         let focus = model.region ?? hovered
         ctx.setFillColor(CGColor(gray: 0, alpha: 0.45))
-        ctx.addRect(bounds)
-        if let focus { ctx.addRect(focus) }
-        ctx.fillPath(using: .evenOdd)
+        // Rectangles, because filling a path with a hole takes much longer over a whole display.
+        // Without smoothing, or a faint line would show where they meet.
+        ctx.setShouldAntialias(false)
+        ctx.fill(focus.map { Geometry.around($0, in: bounds) } ?? [bounds])
+        ctx.setShouldAntialias(true)
 
         let accent = NSColor.controlAccentColor.cgColor
         if let focus {

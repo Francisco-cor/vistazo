@@ -10,6 +10,7 @@
 #include <QDebug>
 #include <QFile>
 #include <QGuiApplication>
+#include <QTimer>
 #include <QUrl>
 #include <QUuid>
 
@@ -37,15 +38,22 @@ const QDBusArgument &operator>>(const QDBusArgument &a, ShortcutEntry &s) {
 // Our own connection. Qt also talks to the portal, and the portal fixes who a connection is at its first
 // call: on GNOME that came before our name, and then it refused the shortcuts with "An app id is required".
 static QDBusConnection portalBus() {
+    static bool isRegistered = false;
     static const QDBusConnection bus = [] {
         auto own = QDBusConnection::connectToBus(QDBusConnection::SessionBus, "vistazo-portal");
+        // A portal that restarts knows nobody.
+        auto *watcher = new QDBusServiceWatcher(service, own, QDBusServiceWatcher::WatchForUnregistration, qApp);
+        QObject::connect(watcher, &QDBusServiceWatcher::serviceUnregistered, qApp, [] { isRegistered = false; });
+        return own;
+    }();
+    if (!isRegistered) {
+        isRegistered = true;
         // Outside Flatpak, this is how the desktop knows which app is asking. Old portals do not have it.
         auto hello = QDBusMessage::createMethodCall(service, path, "org.freedesktop.host.portal.Registry", "Register");
         hello.setArguments({QGuiApplication::desktopFileName(), QVariantMap()});
-        const auto answer = own.call(hello, QDBus::Block, 2000);
+        const auto answer = bus.call(hello, QDBus::Block, 2000);
         if (answer.type() == QDBusMessage::ErrorMessage) qInfo() << "Portal registry:" << answer.errorMessage();
-        return own;
-    }();
+    }
     return bus;
 }
 
@@ -100,7 +108,16 @@ void PortalShortcut::bind(const QString &shortcut, const QString &description, c
     qDBusRegisterMetaType<QList<ShortcutEntry>>();
     id = shortcut;
     auto bus = portalBus();
-    bus.connect(service, path, interface, "Activated", this, SLOT(onActivated(QDBusObjectPath, QString, qulonglong, QVariantMap)));
+    if (!watcher) {
+        bus.connect(service, path, interface, "Activated", this, SLOT(onActivated(QDBusObjectPath, QString, qulonglong, QVariantMap)));
+        // The shortcut goes away with the portal. Asking again also starts it. Only once if it does not last.
+        watcher = new QDBusServiceWatcher(service, bus, QDBusServiceWatcher::WatchForUnregistration, this);
+        connect(watcher, &QDBusServiceWatcher::serviceUnregistered, this, [this, shortcut, description, trigger] {
+            if (sinceBind.isValid() && sinceBind.elapsed() < 10000) return emit failed(tr("The desktop portal closed, and the shortcut with it. Open Vistazo again."));
+            QTimer::singleShot(1000, this, [=, this] { bind(shortcut, description, trigger); });
+        });
+    }
+    sinceBind.start();
     PortalRequest::call(interface, "CreateSession", {}, {{"session_handle_token", token()}},
                         [this, description, trigger](uint, const QVariantMap &results, const QString &error) {
         if (!error.isEmpty()) return emit failed(error);

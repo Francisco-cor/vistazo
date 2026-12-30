@@ -31,8 +31,10 @@ dragged to the other display. The arrow and the exact pixels of the copy were ch
 **Not tested yet:** Windows with several displays at different scales, and the workflow in `desktop.yml`, which uses MSVC.
 After the changes for GNOME, Windows was tested again, and KDE only in a nested KWin.
 
-**Known problem:** if the desktop portal restarts, the shortcut on Linux is lost until Vistazo is opened again. A capture that was
-waiting should be given up, but that was not tried.
+A capture that was waiting is given up if the desktop portal closes, and the shortcut is asked for again.
+
+**Known problem on GNOME 51:** if `xdg-desktop-portal` restarts but `xdg-desktop-portal-gnome` does not, GNOME keeps the key for the
+old session and the shortcut does nothing, not even after opening the app again. Restarting both, or the session, fixes it.
 
 ## What was learnt
 
