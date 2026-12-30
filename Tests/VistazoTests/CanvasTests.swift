@@ -190,9 +190,11 @@ import Testing
         #expect(paste())
         for _ in 0..<100 where session.pending.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
         #expect(session.pending.count == 1)
+        // The picture must not take the focus away from the question.
+        #expect(window.firstResponder is NSTextView, "The focus is in \(String(describing: window.firstResponder)), key window: \(window.isKeyWindow)")
         board.clearContents()
         board.setString("words", forType: .string)
-        #expect(paste())
+        #expect(paste(), "The focus is in \(String(describing: window.firstResponder)), with \(board.types ?? [])")
         try await Task.sleep(for: .milliseconds(100))
         #expect(session.draft == "words" && session.pending.count == 1)
     }
