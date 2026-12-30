@@ -93,8 +93,9 @@ final class ChatWindows: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? ChatWindow else { return }
-        // Nobody will see this answer, and it would go on using tokens or memory. A saved one gets to the history.
-        if !window.session.savesHistory { window.session.stop() }
+        // Nobody will see this answer, and it would go on using tokens or memory. A conversation that is in the
+        // history may be open there too.
+        if !window.session.savesHistory, !window.session.isSaved { window.session.stop() }
         windows.removeAll { $0 === window }
     }
 }

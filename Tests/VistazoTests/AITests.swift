@@ -246,6 +246,59 @@ final class FakeServer: URLProtocol {
 @Suite(.serialized) enum NetworkTests {}
 
 extension NetworkTests {
+    /// JSON allows these inside a text, and for Foundation they end a line.
+    @Test static func rareLineEndingsInsideAnAnswer() async throws {
+        let said = "one\u{2028}two\u{2029}three\u{85}four"
+        FakeServer.reply = { _ in (200, "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"\(said)\"}}\r\n\r\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}") }
+        var text = ""
+        for try await e in FakeServer.client.stream(Provider.anthropic.suggestedModels[0], key: "K", messages: [ChatMessage(role: .user, text: "hi")], image: nil) {
+            if case .text(let t) = e { text += t }
+        }
+        #expect(text == said)
+    }
+}
+
+/// Sends two pieces together, and ends when the test says so.
+private final class PausingServer: URLProtocol, @unchecked Sendable {
+    static let goOn = DispatchSemaphore(value: 0)
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        let pieces = ["first ", "second"].map { "data: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"\($0)\"}}\n\n" }
+        // Without a type, URLSession keeps the first bytes to guess it.
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "text/event-stream"])!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(pieces.joined().utf8))
+        DispatchQueue.global().async { [self] in
+            _ = Self.goOn.wait(timeout: .now() + 30)
+            client?.urlProtocol(self, didLoad: Data("data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+    }
+}
+
+@MainActor @Suite struct PauseTests {
+    @Test func everythingSaidIsShownWhileTheModelPauses() async throws {
+        let c = URLSessionConfiguration.ephemeral
+        c.protocolClasses = [PausingServer.self]
+        let folder = FileManager.default.temporaryDirectory.appending(path: "VistazoTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let settings = CanvasTests.settings()
+        settings.webSearch = false
+        let s = ChatSession(conversation: Conversation(withoutCapture: true), captureData: nil, settings: settings, history: HistoryStore(folder: folder),
+                            client: AIClient(session: URLSession(configuration: c)), key: { _ in "K" })
+        s.setPrivate(true)
+        settings.modelID = Provider.anthropic.suggestedModels[0].id
+        s.send("hi")
+        for _ in 0..<300 where s.partial != "first second" && s.isAnswering { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(s.isAnswering && s.partial == "first second")
+        PausingServer.goOn.signal()
+        for _ in 0..<500 where s.isAnswering { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(s.conversation.messages.last?.text == "first second")
+    }
+}
+
+extension NetworkTests {
 @MainActor @Suite(.serialized) struct ChatSessionTests {
     private let folder = FileManager.default.temporaryDirectory.appending(path: "VistazoTests-\(UUID().uuidString)")
     private let settings: AppSettings
@@ -533,6 +586,8 @@ extension NetworkTests {
         #expect(history.conversations.map(\.id) == [new.id, old.id])
         #expect(old.matches("funcion") && !old.matches("funcion nueva"))
         history.prune(days: 0)
+        #expect(history.conversations.count == 2)
+        history.prune(days: 30, keeping: Set(history.conversations.map(\.id)))
         #expect(history.conversations.count == 2)
         history.prune(days: 30)
         #expect(HistoryStore(folder: folder).conversations.map(\.id) == [new.id])

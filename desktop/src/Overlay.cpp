@@ -85,6 +85,9 @@ void Overlay::paintEvent(QPaintEvent *) {
 void Overlay::mousePressEvent(QMouseEvent *e) {
     if (e->button() != Qt::LeftButton) return;
     anchor = e->position();
+    // A click inside keeps the area, or a double click would find nothing to copy.
+    keepsArea = tool == Tool::Region && region.contains(*anchor);
+    if (keepsArea) return;
     if (tool == Tool::Region || region.isEmpty()) {
         emit selectionStarted();
         region = {};
@@ -97,6 +100,12 @@ void Overlay::mousePressEvent(QMouseEvent *e) {
 
 void Overlay::mouseMoveEvent(QMouseEvent *e) {
     if (!anchor) return;
+    if (keepsArea) {
+        if ((e->position() - *anchor).manhattanLength() < 5) return;
+        keepsArea = false;
+        emit selectionStarted();
+        bar->hide();
+    }
     if (!draft) region = QRectF(*anchor, e->position()).normalized().intersected(QRectF(rect()));
     else if (draft->tool == Tool::Pen) draft->points.append(e->position());
     else draft->points.last() = e->position();

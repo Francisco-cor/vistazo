@@ -104,7 +104,7 @@ struct LocalRunner {
             try input.fileHandleForWriting.write(contentsOf: JSONEncoder().encode(question))
             try input.fileHandleForWriting.close()
             var first: Double?, finished = false, failure: String?
-            for try await text in output.fileHandleForReading.bytes.lines {
+            for try await text in output.fileHandleForReading.bytes.textLines {
                 guard let line = try? JSONDecoder().decode(Line.self, from: Data(text.utf8)) else { continue }
                 if let t = line.text {
                     first = first ?? Date.now.timeIntervalSince(start)
@@ -156,7 +156,7 @@ struct LocalRunner {
         try process.run()
         return try await withTaskCancellationHandler {
             var answer: [String: String] = [:]
-            for try await line in output.fileHandleForReading.bytes.lines {
+            for try await line in output.fileHandleForReading.bytes.textLines {
                 answer = (try? JSONDecoder().decode([String: String].self, from: Data(line.utf8))) ?? answer
             }
             try Task.checkCancellation()
@@ -246,7 +246,7 @@ struct LocalRunner {
         let (bytes, response) = try await session.bytes(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         var first: Double?, end: WireFormat.Event?, speed = 0.0
-        for try await line in bytes.lines {
+        for try await line in bytes.textLines {
             guard status == 200 else {
                 let json = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? WireFormat.JSON
                 throw AIError.http(status: status, message: json.flatMap(WireFormat.errorMessage) ?? "")

@@ -52,6 +52,15 @@ final class LocalModels: ObservableObject {
         if state != before { settings[.local] = state }
     }
 
+    /// Quitting in the middle of a download leaves its files, which can take gigabytes. Only when opening the app.
+    func removeUnfinished() {
+        guard downloads.isEmpty else { return }
+        for place in [folder] + engines.values.map(\.root) {
+            for url in (try? FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: nil)) ?? []
+            where url.pathExtension == "partial" { try? FileManager.default.removeItem(at: url) }
+        }
+    }
+
     func download(_ item: LocalModel) {
         guard downloads[item.id] == nil else { return }
         error = nil

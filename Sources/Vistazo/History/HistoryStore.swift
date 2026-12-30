@@ -126,10 +126,10 @@ final class HistoryStore: ObservableObject {
         if let failure { throw failure }
     }
 
-    /// Deletes conversations with no activity in the last `days` days.
-    func prune(days: Int, now: Date = .now) {
+    /// Deletes conversations with no activity in the last `days` days, except the open ones: they could not be saved again.
+    func prune(days: Int, keeping open: Set<UUID> = [], now: Date = .now) {
         guard days > 0, let limit = Calendar.current.date(byAdding: .day, value: -days, to: now) else { return }
-        delete(Set(conversations.filter { $0.updated < limit }.map(\.id)))
+        delete(Set(conversations.filter { $0.updated < limit && !open.contains($0.id) }.map(\.id)))
     }
 
     private func directory(_ id: UUID) -> URL { folder.appending(path: id.uuidString) }

@@ -79,10 +79,12 @@ int main(int argc, char **argv) {
         QImage picture;
         if (box.size() == 5 && input.open(stdin, QIODevice::ReadOnly)) picture.loadFromData(input.readAll(), "BMP");
         if (picture.isNull() || box[2].toInt() < 1 || box[4].toInt() < 1) return 1;
-        app.setQuitOnLastWindowClosed(true);
         // With a fractional scale, GNOME gives X11 a desktop larger than the one of Wayland, often double.
         const qreal k = app.primaryScreen()->virtualSize().width() / box[4].toDouble();
-        (new Pin(picture, picture.width() / (box[2].toDouble() * k), app.primaryScreen()))->showAt((QPointF(box[0].toInt(), box[1].toInt()) * k).toPoint());
+        auto *pin = new Pin(picture, picture.width() / (box[2].toDouble() * k), app.primaryScreen());
+        // Qt does not count a tool window as the last one, and the process would stay with the capture.
+        QObject::connect(pin, &QObject::destroyed, &app, &QCoreApplication::quit);
+        pin->showAt((QPointF(box[0].toInt(), box[1].toInt()) * k).toPoint());
         return app.exec();
     }
 

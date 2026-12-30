@@ -460,7 +460,7 @@ struct AIClient {
                 throw Self.httpError(status, body)
             }
             var end: WireFormat.Event?, calls = ToolCalls(), filter = ThinkFilter()
-            for try await line in bytes.lines {
+            for try await line in bytes.textLines {
                 if case .brave? = search { calls.read(line) }
                 for event in try WireFormat.events(model.provider, line: line) {
                     if case .end = event { end = event; continue }

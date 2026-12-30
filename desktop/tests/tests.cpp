@@ -119,6 +119,22 @@ private slots:
         pin->close();
     }
 
+    void clicksInsideTheArea() {
+        QScreen *screen = QGuiApplication::primaryScreen();
+        Session session;
+        session.open({{screen, white(screen->size())}});
+        Overlay *o = session.overlays().first();
+        QVERIFY(QTest::qWaitForWindowExposed(o));
+        drag(o, {100, 100}, {300, 200});
+        QTest::mouseClick(o, Qt::LeftButton, {}, {200, 150});
+        QCOMPARE(o->selection(), QRectF(100, 100, 200, 100));
+        drag(o, {150, 120}, {250, 180});
+        QCOMPARE(o->selection(), QRectF(150, 120, 100, 60));
+        QSignalSpy copied(o, &Overlay::copyRequested);
+        QTest::mouseDClick(o, Qt::LeftButton, {}, {200, 150});
+        QCOMPARE(copied.count(), 1);
+    }
+
     void escapeCancels() {
         QScreen *screen = QGuiApplication::primaryScreen();
         Session session;

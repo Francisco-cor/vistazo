@@ -6,7 +6,7 @@ OUT="$1"
 cd "$(dirname "$0")/../Local"
 DATA="$PWD/.build/xcode"
 xcodebuild build -scheme VistazoLocal -configuration Release -destination 'platform=macOS,arch=arm64' \
-  -derivedDataPath "$DATA" -skipPackagePluginValidation -skipMacroValidation -quiet 2>&1 | grep -E "error:|BUILD FAILED" || true
+  -derivedDataPath "$DATA" -skipPackagePluginValidation -skipMacroValidation -quiet 2>&1 | { grep -E "error:|BUILD FAILED" || true; }
 PRODUCTS="$DATA/Build/Products/Release"
 [[ -x "$PRODUCTS/vistazo-mlx" && -d "$PRODUCTS/mlx-swift_Cmlx.bundle" ]]
 

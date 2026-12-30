@@ -37,7 +37,7 @@ final class ChatSession: ObservableObject {
     private let searchKey: () throws -> String
     private var pictures: [String: Picture] = [:]
     private var task: Task<Void, Never>?
-    private var isSaved: Bool
+    private(set) var isSaved: Bool
     // Saves write the whole transcript. Once it includes a private turn, never persist it.
     @Published private(set) var hasPrivateTurns = false
     @Published private(set) var isPrivate = false
@@ -177,8 +177,10 @@ final class ChatSession: ObservableObject {
         task = Task {
             var notice: ChatMessage.Notice?, stats: LocalStats?, sources: [WebSource] = [], suggestions: String?
             // Each change draws the whole answer again, and there can be a hundred a second.
-            var waiting = "", shown = ContinuousClock.now - .seconds(1)
+            var waiting = "", shown = ContinuousClock.now - .seconds(1), later: Task<Void, Never>?
             @MainActor func show() {
+                later?.cancel()
+                later = nil
                 guard !waiting.isEmpty else { return }
                 partial? += waiting
                 waiting = ""
@@ -195,6 +197,13 @@ final class ChatSession: ObservableObject {
                         if search != nil { search = nil }
                         waiting += t
                         if shown.duration(to: .now) >= .milliseconds(80) { show() }
+                        else if later == nil {
+                            // The model may pause now, and this is not the end of what it said.
+                            later = Task {
+                                try? await Task.sleep(for: .milliseconds(80))
+                                if !Task.isCancelled { show() }
+                            }
+                        }
                     case .searching(let query):
                         show()
                         search = Search(query: query ?? search?.query)
@@ -282,6 +291,9 @@ final class SessionPool {
         open.setObject(s, forKey: s.conversation.id as NSUUID)
         return s
     }
+
+    /// Conversations that somebody has in a window.
+    var openIDs: Set<UUID> { Set((open.objectEnumerator()?.allObjects ?? []).compactMap { ($0 as? ChatSession)?.conversation.id }) }
 
     func session(for c: Conversation) -> ChatSession {
         if let s = open.object(forKey: c.id as NSUUID) { return s }

@@ -178,6 +178,16 @@ private let green = InkStyle(color: InkColor(red: 0, green: 1, blue: 0), width: 
         for x in stride(from: 42, to: 158, by: 5) { for y in stride(from: 22, to: 78, by: 5) { #expect(pixel(out, x, y) == [0, 0, 0]) } }
     }
 
+    /// Otherwise a click on a visible drawing would pick the effect below it.
+    @Test func aClickPicksWhatIsDrawnOnTop() {
+        var document = AnnotationDocument()
+        let arrow = Annotation(tool: .arrow, points: [CGPoint(x: 20, y: 50), CGPoint(x: 80, y: 50)], style: InkStyle())
+        document.add(arrow)
+        document.add(Annotation(tool: .pixelate, points: [.zero, CGPoint(x: 100, y: 100)], style: InkStyle()))
+        #expect(document.topmost(at: CGPoint(x: 50, y: 50))?.id == arrow.id)
+        #expect(document.topmost(at: CGPoint(x: 50, y: 5))?.tool == .pixelate)
+    }
+
     @Test func opaqueMasksSurviveLaterEffectsAndPngExport() throws {
         let renderer = Renderer(base: picture(), scale: 2)
         let area = CGRect(x: 10, y: 5, width: 80, height: 40)

@@ -184,6 +184,16 @@ extension NetworkTests {
         return local
     }
 
+    @Test func openingTheAppDeletesUnfinishedDownloads() throws {
+        for name in [item.id, "another.partial"] {
+            try FileManager.default.createDirectory(at: folder.appending(path: name), withIntermediateDirectories: true)
+        }
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let local = LocalModels(settings: settings, offered: [item], folder: folder, session: FakeServer.client.session, engines: [:])
+        local.removeUnfinished()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == [item.id])
+    }
+
     @Test func downloadsOffersAndDeletes() async throws {
         let sha = SHA256.hash(data: Data("weights".utf8)).map { String(format: "%02x", $0) }.joined()
         let local = try await download(sha: sha)

@@ -61,12 +61,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         Output.removeOldTemporaries()
+        LocalModels.shared.removeUnfinished()
         Task {
             await history.load()
-            history.prune(days: settings.historyDays)
+            history.prune(days: settings.historyDays, keeping: pool.openIDs)
         }
         pruneTimer = .scheduledTimer(withTimeInterval: 86400, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { Output.removeOldTemporaries(); self.map { $0.history.prune(days: $0.settings.historyDays) } }
+            MainActor.assumeIsolated { Output.removeOldTemporaries(); self.map { $0.history.prune(days: $0.settings.historyDays, keeping: $0.pool.openIDs) } }
         }
         pruneTimer?.tolerance = 3600
 

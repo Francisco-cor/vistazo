@@ -38,6 +38,7 @@ private:
     AnnotationDocument drawings;
     std::optional<Annotation> draft;
     std::optional<QPointF> anchor;
+    bool keepsArea = false;
     Tool tool = Tool::Region;
     QWidget *bar;
     QButtonGroup *tools;

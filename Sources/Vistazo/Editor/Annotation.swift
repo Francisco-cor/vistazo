@@ -158,7 +158,7 @@ struct AnnotationDocument {
 
     subscript(id: UUID) -> Annotation? { annotations.first { $0.id == id } }
 
-    func topmost(at p: CGPoint) -> Annotation? { annotations.last { $0.contains(p) } }
+    func topmost(at p: CGPoint) -> Annotation? { Renderer.inOrder(annotations).last { $0.contains(p) } }
 
     /// Call once before a change, so that a whole drag is a single undo step.
     mutating func checkpoint() {
