@@ -29,6 +29,8 @@ struct HistoryView: View {
     @State private var search = ""
     @StateObject var pick = HistoryPick()
     @State private var pendingDelete: Set<UUID> = []
+    @State private var deletingAll = false
+    @State private var deletionError: String?
 
     private var days: [(day: Date, items: [Conversation])] {
         let found = history.conversations.filter { search.isEmpty || $0.matches(search) }
@@ -57,6 +59,7 @@ struct HistoryView: View {
                 Button("Delete", role: .destructive) { pendingDelete = ids }.disabled(ids.isEmpty)
             }
             .onDeleteCommand { pendingDelete = pick.selection }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if !history.conversations.isEmpty { retention } }
             .searchable(text: $search, placement: .sidebar, prompt: "Search questions and answers")
             .navigationSplitViewColumnWidth(min: 240, ideal: 290)
             .toolbar {
@@ -102,7 +105,32 @@ struct HistoryView: View {
                 pendingDelete = []
             }
         } message: { Text("The captures and answers are erased from this Mac. This cannot be undone.") }
+        .confirmationDialog("Delete the whole history?", isPresented: $deletingAll) {
+            Button("Delete All", role: .destructive) {
+                do { try history.deleteAll() } catch { deletionError = error.localizedDescription }
+                pick.selection = []
+            }
+        } message: { Text("The captures and answers are erased from this Mac. This cannot be undone.") }
+        .alert("Could not delete the entire history", isPresented: Binding(
+            get: { deletionError != nil }, set: { if !$0 { deletionError = nil } }
+        )) { Button("OK") {} } message: { Text(verbatim: deletionError ?? "") }
         .frame(minWidth: 720, minHeight: 440)
+    }
+
+    /// Captures often have private things, so how long they stay is in sight.
+    private var retention: some View {
+        HStack {
+            let choices = Picker("Delete after", selection: $settings.historyDays) { RetentionChoices() }.fixedSize()
+            ViewThatFits(in: .horizontal) { choices; choices.labelsHidden() }
+                .disabled(!settings.keepHistory)
+                .help("Conversations and their captures are deleted this long after the last message. Checked at launch and daily.")
+            Spacer(minLength: 4)
+            Button("Delete All…") { deletingAll = true }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
     }
 
     var window: NSWindow {

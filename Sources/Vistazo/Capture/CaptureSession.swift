@@ -27,7 +27,7 @@ final class OverlayPanel: NSPanel {
             return canvas.escape()
         }
         // Delete and the arrows have nothing to do in an empty question.
-        if event.type == .keyDown, [51, 117, 123, 124, 125, 126].contains(event.keyCode), canvas.isAwaitingQuestion { return canvas.keyDown(with: event) }
+        if event.type == .keyDown, [51, 117, 123, 124, 125, 126].contains(event.keyCode) || event.keyCode == 48 && canvas.canPickWindow, canvas.isAwaitingQuestion { return canvas.keyDown(with: event) }
         super.sendEvent(event)
     }
 
@@ -171,7 +171,7 @@ final class CaptureSession {
         guard !panels.isEmpty else { return }
         cancelExtraction?()
         cancelExtraction = nil
-        panels.forEach { $0.panel.orderOut(nil); $0.panel.contentView = nil }
+        panels.forEach { $0.model.forgetTranslation(); $0.panel.orderOut(nil); $0.panel.contentView = nil }
         panels.removeAll()
         NSCursor.arrow.set()
         onEnd()
@@ -233,6 +233,7 @@ final class CaptureSession {
         case .reuseRegion: return restoreRegion()
         case .cancel: return close()
         case .openSettings: close(); return onSettings()
+        case .translate: return model.toggleTranslation(to: settings.translationLanguage)
         default: break
         }
         // The editor stays until the file is written, and pressing again must not write another.
@@ -265,7 +266,7 @@ final class CaptureSession {
         }
 
         switch action {
-        case .cancel, .openSettings, .reuseRegion: break
+        case .cancel, .openSettings, .reuseRegion, .translate: break
         case .accept:
             if let onAttach { finish(); return onAttach(image, scale) }
             switch settings.acceptAction {
@@ -284,6 +285,11 @@ final class CaptureSession {
                 panels.forEach { $0.panel.orderFrontRegardless() }
                 panel.makeKey()
             }
+        case .extractText where !model.shownTranslation.isEmpty:
+            // What is on the screen, without reading it again.
+            let text = model.shownTranslation.map(\.text).joined(separator: "\n"), count = board.changeCount
+            finish()
+            if Output.copyRecognized(text, to: board, ifUnchanged: count, screen: screen) { Output.showCopied(text, on: screen) }
         case .extractText: extractText(image, model: model, screen: screen)
         case .share: finish(); Output.share(image, scale: scale, screen: screen)
         case .openInPreview: finish(); Output.openInPreview(image, scale: scale, screen: screen)

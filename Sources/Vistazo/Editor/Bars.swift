@@ -179,6 +179,7 @@ struct ActionsBar: View {
                 button("Save As…", "folder", .saveAs)
                 button("Copy", "doc.on.doc", .copy)
                 extractButton
+                if CaptureTranslation.isAvailable, !model.isAttaching { translateButton }
                 Menu {
                     Button("Pin Capture (⌘P)", systemImage: "pin") { model.perform(.pin) }
                     Button("Share…") { model.perform(.share) }
@@ -195,6 +196,12 @@ struct ActionsBar: View {
                 }
                 button("Cancel", "xmark", .cancel)
             }
+            switch model.translationState {
+            case .noText: note("No text to translate")
+            case .needsLanguages: note("Download this language in Settings → Translation (⌘,)")
+            case .failed: note("The text could not be translated")
+            default: EmptyView()
+            }
             if model.isAsking {
                 askRow
             }
@@ -202,6 +209,17 @@ struct ActionsBar: View {
         .padding(7)
         .modifier(BarBackground())
         .fixedSize()
+    }
+
+    private func note(_ text: LocalizedStringKey) -> some View { Text(text).font(.caption) }
+
+    private var translateButton: some View {
+        Button { model.perform(.translate) } label: {
+            label("Translate", "translate").opacity(model.translationState == .working ? 0 : 1)
+                .overlay { if model.translationState == .working { ProgressView().controlSize(.small) } }
+        }
+        .buttonStyle(BarButtonStyle(isOn: model.showsTranslation))
+        .help("Translate the text on this Mac, or show the original again (⌘T)")
     }
 
     private var extractButton: some View {

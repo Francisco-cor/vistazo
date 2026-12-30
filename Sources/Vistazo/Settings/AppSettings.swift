@@ -65,6 +65,8 @@ final class AppSettings: ObservableObject {
     @Published var keepHistory: Bool { didSet { store(keepHistory, "keepHistory") } }
     /// 0 keeps everything.
     @Published var historyDays: Int { didSet { store(historyDays, "historyDays") } }
+    /// Where captures are translated to. Empty for the language of the Mac.
+    @Published var translationLanguage: String { didSet { store(translationLanguage, "translationLanguage") } }
     /// Whether the question box is open; it stays as the user left it in every capture.
     @Published var showsAsk: Bool { didSet { store(showsAsk, "showsAsk") } }
     /// Whether the models may search the web; it stays as the user left it, like `showsAsk`.
@@ -90,6 +92,7 @@ final class AppSettings: ObservableObject {
         saveFolder = load("saveFolder", URL.picturesDirectory.appending(path: "Vistazo"))
         keepHistory = load("keepHistory", true)
         historyDays = load("historyDays", 0)
+        translationLanguage = load("translationLanguage", "")
         showsAsk = load("showsAsk", false)
         webSearch = load("webSearch", false)
         hasSearchKey = load("hasSearchKey", false)

@@ -104,14 +104,15 @@ final class CanvasView: NSView, NSTextViewDelegate {
     private func drawOverlay(_ ctx: CGContext) {
         var shown = model.document.annotations.filter { $0.id != editedID }
         if case .draw(let a) = drag { shown.insert(a, at: shown.firstIndex(where: \.isMask) ?? shown.endIndex) }
+        model.shownTranslation.forEach { model.renderer.draw($0, in: ctx) }
         Renderer.inOrder(shown).forEach { model.renderer.draw($0, in: ctx) }
 
         let focus = model.region ?? hovered
         ctx.setFillColor(CGColor(gray: 0, alpha: 0.45))
         // Rectangles, because filling a path with a hole takes much longer over a whole display.
-        // Without smoothing, or a faint line would show where they meet.
+        // Without smoothing and in whole pixels, or a faint line would show where they meet.
         ctx.setShouldAntialias(false)
-        ctx.fill(focus.map { Geometry.around($0, in: bounds) } ?? [bounds])
+        ctx.fill(focus.map { Geometry.around(backingAlignedRect($0, options: .alignAllEdgesNearest), in: bounds) } ?? [bounds])
         ctx.setShouldAntialias(true)
 
         let accent = NSColor.controlAccentColor.cgColor
@@ -147,8 +148,8 @@ final class CanvasView: NSView, NSTextViewDelegate {
     private func drawHint(_ ctx: CGContext) {
         guard pointer != nil else { return }
         let text = canReuseRegion
-            ? String(localized: "Drag to select · Click a window · ⌘R last area · ⌘A whole screen · Esc to cancel")
-            : String(localized: "Drag to select an area · Click to take a window · ⌘A whole screen · Esc to cancel")
+            ? String(localized: "Drag to select · Click or Tab for a window · ⌘R last area · ⌘A whole screen · Esc to cancel")
+            : String(localized: "Drag to select an area · Click or Tab for a window · ⌘A whole screen · Esc to cancel")
         drawLabel(text, center: CGPoint(x: bounds.midX, y: bounds.height - 90), in: ctx)
     }
 
@@ -405,10 +406,14 @@ final class CanvasView: NSView, NSTextViewDelegate {
         case 36, 76: if model.region != nil { model.perform(.accept) }
         case 51, 117: model.deleteSelected()
         case 53 where isEmbedded: escape()
-        case 123: nudge(-step, 0)
-        case 124: nudge(step, 0)
-        case 125: nudge(0, step)
-        case 126: nudge(0, -step)
+        case 48 where canPickWindow: pickWindow(backwards: event.modifierFlags.contains(.shift))
+        case 123...126:
+            let way: (CGFloat, CGFloat) = switch event.keyCode { case 123: (-step, 0); case 124: (step, 0); case 125: (0, step); default: (0, -step) }
+            if model.region == nil {
+                // Something to start from, without the mouse.
+                model.activated()
+                model.region = bounds.insetBy(dx: bounds.width / 4, dy: bounds.height / 4).integral
+            } else if event.modifierFlags.contains(.option), model.selectedID == nil { resize(way.0, way.1) } else { nudge(way.0, way.1) }
         default:
             // With the question box open, typing goes to it.
             if model.isAsking, model.region != nil, event.modifierFlags.isDisjoint(with: [.command, .control]),
@@ -438,6 +443,31 @@ final class CanvasView: NSView, NSTextViewDelegate {
         return true
     }
 
+    /// The windows of this display, front to back.
+    private var windows: [CGRect] {
+        var out: [CGRect] = []
+        for w in model.capture.windows.map({ $0.intersection(bounds) }) where !w.isEmpty && !out.contains(w) { out.append(w) }
+        return out
+    }
+    /// While choosing the area. Later Tab belongs to the buttons.
+    var canPickWindow: Bool {
+        guard !isEmbedded, !windows.isEmpty else { return false }
+        return model.region.map { windows.contains($0) && model.document.annotations.isEmpty && model.translationState == .idle } ?? true
+    }
+    private func pickWindow(backwards: Bool) {
+        let all = windows, now = model.region.flatMap(all.firstIndex)
+        model.activated()
+        model.region = all[now.map { ($0 + (backwards ? all.count - 1 : 1)) % all.count } ?? (backwards ? all.count - 1 : 0)]
+    }
+
+    /// Moves the lower right corner.
+    private func resize(_ dx: CGFloat, _ dy: CGFloat) {
+        guard var r = model.region else { return }
+        r.size.width = max(10, min(r.width + dx, bounds.maxX - r.minX))
+        r.size.height = max(10, min(r.height + dy, bounds.maxY - r.minY))
+        model.region = r
+    }
+
     private func nudge(_ dx: CGFloat, _ dy: CGFloat) {
         if let id = model.selectedID, var a = model.document[id] {
             model.document.checkpoint()
@@ -452,6 +482,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
     func command(_ key: String, shift: Bool) -> Bool {
         switch key {
         case "r": model.perform(.reuseRegion)
+        case "t": if model.region != nil, CaptureTranslation.isAvailable { model.perform(.translate) }
         case "p": if model.region != nil { model.perform(.pin) }
         case "a": model.region = bounds; model.activated()
         case "z": shift ? model.redo() : model.undo()

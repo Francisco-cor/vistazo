@@ -540,10 +540,7 @@ struct HistorySettings: View {
         Form {
             Section {
                 Toggle(isOn: $settings.keepHistory) { SettingLabel("Keep my questions and captures", "clock.fill", .blue) }
-                Picker(selection: $settings.historyDays) {
-                    Text("Never").tag(0)
-                    ForEach([7, 30, 90, 365], id: \.self) { Text("\($0) days").tag($0) }
-                } label: { SettingLabel("Delete after", "calendar", .orange) }
+                Picker(selection: $settings.historyDays) { RetentionChoices() } label: { SettingLabel("Delete after", "calendar", .orange) }
                 .disabled(!settings.keepHistory)
             } footer: {
                 SettingFooter("History is stored on this Mac without its own encryption. Once you send a message with history off, the rest of that chat stays unsaved. Cleanup runs at launch and daily.")
@@ -578,6 +575,15 @@ struct HistorySettings: View {
     private func updateSize() async {
         let bytes = await Task.detached(priority: .utility) { [history] in history.size() }.value
         if !Task.isCancelled { size = bytes }
+    }
+}
+
+/// After how many days a conversation and its captures are deleted.
+struct RetentionChoices: View {
+    var body: some View {
+        Text("Never").tag(0)
+        Text("1 day").tag(1)
+        ForEach([7, 30, 90, 365], id: \.self) { Text("\($0) days").tag($0) }
     }
 }
 

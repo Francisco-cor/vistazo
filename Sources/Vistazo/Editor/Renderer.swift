@@ -69,6 +69,23 @@ final class Renderer {
         }
     }
 
+    /// Below the annotations, so what they cover stays covered.
+    func draw(_ t: TranslatedText, in ctx: CGContext) {
+        ctx.saveGState()
+        defer { ctx.restoreGState() }
+        ctx.setFillColor(t.background.cgColor)
+        ctx.fill(t.frame.insetBy(dx: -2, dy: -1))
+        // It may be longer than the original.
+        var size = max(6, t.lineHeight * 0.8), text = NSAttributedString()
+        while true {
+            text = NSAttributedString(string: t.text, attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: t.ink.nsColor])
+            let needed = text.boundingRect(with: CGSize(width: t.frame.width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin])
+            if size <= 6 || needed.height <= t.frame.height + 2 && needed.width <= t.frame.width + 1 { break }
+            size -= 0.5
+        }
+        withAppKit(ctx) { text.draw(with: CGRect(x: t.frame.minX, y: t.frame.minY, width: t.frame.width, height: max(t.frame.height, 400)), options: [.usesLineFragmentOrigin]) }
+    }
+
     /// Blur and pixelation sample the original capture. Over a black box they would show again what it
     /// hides, so they always go below the drawings.
     static func inOrder(_ annotations: [Annotation]) -> [Annotation] {
@@ -76,7 +93,7 @@ final class Renderer {
     }
 
     /// The capture cropped to `rect`, with annotations, at full resolution.
-    func export(_ rect: CGRect, annotations: [Annotation]) -> CGImage? {
+    func export(_ rect: CGRect, annotations: [Annotation], translation: [TranslatedText] = []) -> CGImage? {
         let px = pixelRect(rect)
         guard px.width >= 1, px.height >= 1, let crop = base.cropping(to: px) else { return nil }
         // Already in the colors of the file, or a 5K capture would be converted once more.
@@ -88,6 +105,7 @@ final class Renderer {
         ctx.translateBy(x: 0, y: CGFloat(crop.height))
         ctx.scaleBy(x: scale, y: -scale)
         ctx.translateBy(x: -px.minX / scale, y: -px.minY / scale)
+        translation.forEach { draw($0, in: ctx) }
         Self.inOrder(annotations).forEach { draw($0, in: ctx) }
         return ctx.makeImage()
     }

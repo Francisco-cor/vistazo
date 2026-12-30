@@ -70,6 +70,117 @@ import Testing
         canvas.mouseUp(with: event(.leftMouseUp, x, y, clicks: count))
     }
 
+    private func press(_ code: UInt16, _ flags: NSEvent.ModifierFlags = []) {
+        panel.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                                         characters: code == 48 ? "\t" : "", charactersIgnoringModifiers: code == 48 ? "\t" : "", isARepeat: false, keyCode: code)!)
+    }
+
+    @Test func theAreaCanBeChosenWithoutTheMouse() {
+        panel.makeFirstResponder(canvas)
+        press(48)
+        #expect(model.region == CGRect(x: 200, y: 100, width: 300, height: 200))
+        press(124, .shift)
+        #expect(model.region == CGRect(x: 210, y: 100, width: 300, height: 200))
+        press(124, [.option, .shift]); press(126, .option)
+        #expect(model.region == CGRect(x: 210, y: 100, width: 310, height: 199))
+        for _ in 0..<60 { press(123, [.option, .shift]) }
+        #expect(model.region?.width == 10)
+        model.region = nil
+        press(125)
+        #expect(model.region.map { canvas.bounds.contains($0) && $0.width > 100 } == true)
+    }
+
+    /// Nothing of the frozen screen stays after Esc, nor in memory.
+    @Test func cancellingRemovesTheFrozenScreenAtOnce() throws {
+        let before = Set(NSApp.windows.filter { $0 is OverlayPanel && $0.isVisible }.map(\.windowNumber))
+        func mine() -> [OverlayPanel] { NSApp.windows.compactMap { $0 as? OverlayPanel }.filter { $0.isVisible && !before.contains($0.windowNumber) } }
+        weak var editor: EditorModel?
+        var ended = false, time = Duration.zero
+        try autoreleasepool {
+            let session = CaptureSession(captures: [model.capture], wholeScreen: true, settings: Self.settings(), onAsk: { _, _, _, _, _ in }, onSettings: {}, onEnd: { ended = true })
+            let overlay = try #require(mine().last)
+            editor = overlay.canvas.model
+            overlay.makeFirstResponder(overlay.canvas)
+            time = ContinuousClock().measure { overlay.canvas.escape() }
+            #expect(ended && mine().isEmpty)
+            withExtendedLifetime(session) {}
+        }
+        for _ in 0..<20 where editor != nil { RunLoop.main.run(until: .now + 0.05) }
+        print("CANCEL", time, "released:", editor == nil)
+        #expect(editor == nil)
+    }
+
+    /// A translation must never show what the user covered, nor stay when the area changes.
+    @Test func translationReplacesTheTextBelowTheDrawings() async throws {
+        let area = CGRect(x: 100, y: 100, width: 400, height: 200)
+        model.region = area
+        let secret = Annotation(tool: .rectangle, points: [CGPoint(x: 100, y: 200), CGPoint(x: 500, y: 300)], style: InkStyle(color: InkColor(red: 0, green: 0, blue: 0), filled: true), isMask: true)
+        model.document.add(secret)
+        let original = try #require(model.render()), png = try #require(ImageFile.png(original))
+        var seen: CGImage?
+        let read: (CGImage) async throws -> [CaptureTranslation.Line] = { image in
+            seen = image
+            // The second one is where the black box is.
+            return [.init(text: "The window cannot be closed now", frame: CGRect(x: 10, y: 10, width: 300, height: 24)),
+                    .init(text: "Your password was changed", frame: CGRect(x: 10, y: 120, width: 300, height: 24))]
+        }
+        var languages: [String] = []
+        let translate: ([String], Locale.Language, Locale.Language) -> AsyncThrowingStream<(Int, String), Error> = { texts, from, to in
+            languages = [from.minimalIdentifier, to.minimalIdentifier]
+            return AsyncThrowingStream { c in texts.indices.forEach { c.yield(($0, "Texto \($0)")) }; c.finish() }
+        }
+        model.toggleTranslation(to: "es", read: read, translate: translate)
+        for _ in 0..<200 where model.translationState == .working { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.translationState == .done && model.showsTranslation && languages == ["en", "es"])
+        #expect(model.translation.first?.frame == CGRect(x: 110, y: 110, width: 300, height: 24))
+        #expect(try ImageFile.png(#require(seen)) == png)
+        let translated = try #require(model.render())
+        #expect(ImageFile.png(translated) != png)
+        // The covered half is the same, pixel by pixel.
+        let half = CGRect(x: 0, y: 100, width: 400, height: 100)
+        #expect(try ImageFile.png(#require(translated.cropping(to: half))) == ImageFile.png(#require(original.cropping(to: half))))
+        model.toggleTranslation()
+        let again = try #require(model.render())
+        #expect(!model.showsTranslation && ImageFile.png(again) == png)
+        model.region = area.offsetBy(dx: 5, dy: 0)
+        #expect(model.translation.isEmpty && model.translationState == .idle)
+
+        model.toggleTranslation(read: { _ in [] }, translate: translate)
+        for _ in 0..<200 where model.translationState == .working { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.translationState == .noText && !model.showsTranslation)
+        model.toggleTranslation(read: read) { _, _, _ in AsyncThrowingStream { $0.finish(throwing: CaptureTranslation.Failure.needsLanguages) } }
+        for _ in 0..<200 where model.translationState == .working { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.translationState == .needsLanguages && model.translation.isEmpty)
+    }
+
+    /// Reads and translates for real, if this Mac has the languages. VISTAZO_TRANSLATE=1, and VISTAZO_SNAPSHOTS for the picture.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_TRANSLATE"] != nil)) func realTranslation() async throws {
+        let image = NSImage(size: canvas.bounds.size, flipped: true) { box in
+            NSColor(white: 0.13, alpha: 1).setFill(); box.fill()
+            NSColor.white.setFill(); CGRect(x: 100, y: 100, width: 620, height: 330).fill()
+            let text = [("Software update", 28.0, 120.0), ("Your session has expired, please sign in again to continue", 18, 180), ("working on your documents.", 18, 204),
+                        ("This action cannot be undone.", 18, 260), ("Total   1,452.00", 18, 300), ("Contact support if the problem continues.", 18, 340)]
+            for (line, size, y) in text { (line as NSString).draw(at: CGPoint(x: 120, y: y), withAttributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor.black]) }
+            return true
+        }.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+        let editor = EditorModel(capture: DisplayCapture(screen: model.capture.screen, image: image, scale: CGFloat(image.width) / canvas.bounds.width, windows: []))
+        for round in 1...2 {
+            editor.region = CGRect(x: 100, y: 100, width: 620, height: 330 + CGFloat(round))
+            let start = Date.now
+            var first: Double?
+            editor.toggleTranslation(to: "es")
+            while editor.translationState == .working, Date.now.timeIntervalSince(start) < 60 {
+                try await Task.sleep(for: .milliseconds(5))
+                if first == nil, !editor.translation.isEmpty { first = Date.now.timeIntervalSince(start) }
+            }
+            print("TRANSLATION", round, editor.translationState, "first", first ?? -1, "all", Date.now.timeIntervalSince(start), editor.translation.map(\.text))
+        }
+        #expect(editor.translationState == .done && editor.translation.count == 5)
+        if let folder = ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] {
+            try ImageFile.png(#require(editor.render()))?.write(to: URL(filePath: folder).appending(path: "translation.png"))
+        }
+    }
+
     @Test func selectMoveAndResizeTheRegion() {
         drag(100, 100, 300, 250)
         #expect(model.region == CGRect(x: 100, y: 100, width: 200, height: 150))
@@ -762,7 +873,7 @@ import Testing
         window.orderFrontRegardless()
         defer { window.orderOut(nil) }
         let tabs = try #require(window.contentViewController as? NSTabViewController)
-        for i in [0, 1, 2, 3, 0] {
+        for i in Array(tabs.tabViewItems.indices) + [0] {
             tabs.selectedTabViewItemIndex = i
             try await Task.sleep(for: .milliseconds(500))
             let page = try #require(tabs.tabViewItems[i].viewController?.view)

@@ -2,7 +2,7 @@ import AppKit
 
 /// What the editor can do with the finished capture.
 enum EditorAction {
-    case accept, cancel, copy, save, saveAs, extractText, pin, reuseRegion, share, openInPreview, ask(String), openSettings
+    case accept, cancel, copy, save, saveAs, extractText, pin, reuseRegion, share, openInPreview, ask(String), openSettings, translate
 }
 
 /// State of the editor on one display.
@@ -19,7 +19,11 @@ final class EditorModel: ObservableObject {
     enum Scan { case idle, running, review, noMatches, failed, changed }
     @Published private(set) var scan: Scan = .idle
     @Published var region: CGRect? {
-        didSet { if region != oldValue && scan != .running { scan = .idle } }
+        didSet {
+            guard region != oldValue else { return }
+            if scan != .running { scan = .idle }
+            forgetTranslation()
+        }
     }
     @Published var tool: Tool = .region { didSet { if tool != .move { selectedID = nil } } }
     @Published var document = AnnotationDocument() {
@@ -135,8 +139,61 @@ final class EditorModel: ObservableObject {
         }
     }
 
+    // MARK: Translation
+
+    enum TranslationState { case idle, working, done, noText, needsLanguages, failed }
+    @Published private(set) var translationState = TranslationState.idle
+    @Published private(set) var translation: [TranslatedText] = []
+    @Published private(set) var showsTranslation = false
+    private var translating: Task<Void, Never>?
+    var shownTranslation: [TranslatedText] { showsTranslation ? translation : [] }
+
+    func forgetTranslation() {
+        translating?.cancel()
+        translating = nil
+        if translationState != .idle { translationState = .idle }
+        if !translation.isEmpty { translation = [] }
+        if showsTranslation { showsTranslation = false }
+    }
+
+    /// Translates the area, and then switches between the translation and the original.
+    func toggleTranslation(to chosen: String = "",
+                           read: @escaping (CGImage) async throws -> [CaptureTranslation.Line] = CaptureTranslation.read,
+                           translate: @escaping ([String], Locale.Language, Locale.Language) -> AsyncThrowingStream<(Int, String), Error> = CaptureTranslation.translate) {
+        if translationState == .done { return showsTranslation.toggle() }
+        guard translationState != .working, scan != .running else { return }
+        commit()
+        forgetTranslation()
+        // What is covered must not be read. The user's own words are not for translating.
+        guard let region, let image = renderer.export(region, annotations: document.annotations.filter { $0.tool != .text && $0.tool != .number }) else { return }
+        let origin = renderer.pixelRect(region).origin, scale = renderer.scale
+        translationState = .working
+        showsTranslation = true
+        translating = Task { [weak self] in
+            var end = TranslationState.done
+            do {
+                let paragraphs = CaptureTranslation.paragraphs(try await read(image))
+                if paragraphs.isEmpty { end = .noText } else {
+                    guard let source = CaptureTranslation.language(of: paragraphs) else { throw CaptureTranslation.Failure.unknownLanguage }
+                    let target = CaptureTranslation.target(chosen: chosen, source: source)
+                    for try await (i, text) in translate(paragraphs.map(\.text), source, target) {
+                        guard let self, !Task.isCancelled else { return }
+                        guard paragraphs.indices.contains(i) else { continue }
+                        let p = paragraphs[i], colors = CaptureTranslation.colors(of: p.frame, in: image)
+                        translation.append(TranslatedText(
+                            frame: CGRect(x: (origin.x + p.frame.minX) / scale, y: (origin.y + p.frame.minY) / scale, width: p.frame.width / scale, height: p.frame.height / scale),
+                            lineHeight: p.lineHeight / scale, text: text, background: colors.background, ink: colors.ink))
+                    }
+                }
+            } catch CaptureTranslation.Failure.needsLanguages { end = .needsLanguages } catch { end = .failed }
+            guard let self, !Task.isCancelled else { return }
+            if end != .done { translation = []; showsTranslation = false }
+            translationState = end
+        }
+    }
+
     func render() -> CGImage? {
         guard scan != .running else { return nil }
-        return region.flatMap { renderer.export($0, annotations: document.annotations) }
+        return region.flatMap { renderer.export($0, annotations: document.annotations, translation: shownTranslation) }
     }
 }

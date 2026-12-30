@@ -24,6 +24,9 @@ final class SettingsWindow: NSTabViewController {
         add(String(localized: "Models"), "cpu", height: 640, ModelsSettings(settings: settings))
         add(String(localized: "History"), "clock", height: 300, HistorySettings(settings: settings, history: history, openHistory: openHistory))
         add(String(localized: "Quick Questions"), "text.bubble", height: 510, QuickQuestionSettings(settings: settings))
+        if CaptureTranslation.isAvailable {
+            add(String(localized: "Translation"), "translate", height: 560, TranslationSettings(settings: settings))
+        }
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.toolbarStyle = .preference

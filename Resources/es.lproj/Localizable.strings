@@ -34,7 +34,7 @@
 "Send" = "Enviar";
 "Model" = "Modelo";
 "No model" = "Sin modelo";
-"Drag to select an area · Click to take a window · ⌘A whole screen · Esc to cancel" = "Arrastra para elegir un área · Clic para tomar una ventana · ⌘A toda la pantalla · Esc para cancelar";
+"Drag to select an area · Click or Tab for a window · ⌘A whole screen · Esc to cancel" = "Arrastra para elegir un área · Clic o Tab para una ventana · ⌘A toda la pantalla · Esc para cancelar";
 
 /* Notices */
 "Copied to the clipboard" = "Copiado al portapapeles";
@@ -281,7 +281,7 @@
 "Pinned Capture" = "Captura fijada";
 "Opacity" = "Opacidad";
 "Capture Last Area" = "Capturar última área";
-"Drag to select · Click a window · ⌘R last area · ⌘A whole screen · Esc to cancel" = "Arrastra para seleccionar · Clic en una ventana · ⌘R última área · ⌘A pantalla completa · Esc para cancelar";
+"Drag to select · Click or Tab for a window · ⌘R last area · ⌘A whole screen · Esc to cancel" = "Arrastra para seleccionar · Clic o Tab para una ventana · ⌘R última área · ⌘A pantalla completa · Esc para cancelar";
 "Private Conversation" = "Conversación privada";
 "Private conversation" = "Conversación privada";
 "Private conversation. Skip local history for new messages. The selected provider still receives them." = "Conversación privada. Los mensajes nuevos no se guardan en el historial local. El proveedor elegido sigue recibiéndolos.";
@@ -291,3 +291,20 @@
 "No matches. Check manually before sharing." = "Sin coincidencias. Revisa la imagen antes de compartir.";
 "Scan failed. Check the image manually." = "Falló el análisis. Revisa la imagen manualmente.";
 "Selection or drawing changed. Scan again." = "Cambió la selección o el dibujo. Vuelve a analizar.";
+"Translate" = "Traducir";
+"Translate the text on this Mac, or show the original again (⌘T)" = "Traduce el texto en este Mac o vuelve a mostrar el original (⌘T)";
+"No text to translate" = "No hay texto que traducir";
+"Download this language in Settings → Translation (⌘,)" = "Descarga este idioma en Ajustes → Traducción (⌘,)";
+"The text could not be translated" = "No se pudo traducir el texto";
+"Translation" = "Traducción";
+"Translate to" = "Traducir a";
+"Language of this Mac" = "Idioma de este Mac";
+"Languages for" = "Idiomas para";
+"Fast" = "Rápido";
+"Best quality" = "Mejor calidad";
+"Press ⌘T in a capture. The text is read and translated on this Mac. Vistazo uses the fast languages when they are downloaded, and the others if not." = "Pulsa ⌘T en una captura. El texto se lee y se traduce en este Mac. Vistazo usa los idiomas rápidos si están descargados y, si no, los otros.";
+"Ready" = "Listo";
+"Download…" = "Descargar…";
+"Not available" = "No disponible";
+"1 day" = "1 día";
+"Conversations and their captures are deleted this long after the last message. Checked at launch and daily." = "Las conversaciones y sus capturas se eliminan cuando pasa este tiempo desde el último mensaje. Se comprueba al abrir y cada día.";

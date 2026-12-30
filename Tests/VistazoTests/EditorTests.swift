@@ -178,6 +178,25 @@ private let green = InkStyle(color: InkColor(red: 0, green: 1, blue: 0), width: 
         for x in stride(from: 42, to: 158, by: 5) { for y in stride(from: 22, to: 78, by: 5) { #expect(pixel(out, x, y) == [0, 0, 0]) } }
     }
 
+    @Test func linesOfAParagraphAreTranslatedTogether() {
+        func line(_ text: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat = 20) -> CaptureTranslation.Line { .init(text: text, frame: CGRect(x: x, y: y, width: w, height: h)) }
+        let found = CaptureTranslation.paragraphs([
+            line("A long sentence that goes on", 10, 0, 400), line("in the next line.", 10, 26, 200), line("Another one", 10, 52, 150),
+            line("Title", 10, 100, 300, 40), line("12,500.00", 500, 0, 90), line("Open", 10, 200, 50), line("Close", 10, 226, 52),
+        ])
+        #expect(found.map(\.text) == ["A long sentence that goes on in the next line.", "Another one", "Title", "Open", "Close"])
+        #expect(found.first?.frame == CGRect(x: 10, y: 0, width: 400, height: 46) && found.first?.lineHeight == 20)
+    }
+
+    @Test func translationGoesToALanguageThatIsNotTheOriginal() {
+        let en = Locale.Language(identifier: "en"), es = Locale.Language(identifier: "es")
+        #expect(CaptureTranslation.target(chosen: "", source: en, preferred: ["es-ES", "en-US"]).languageCode == "es")
+        #expect(CaptureTranslation.target(chosen: "", source: es, preferred: ["es-ES", "en-US"]).languageCode == "en")
+        #expect(CaptureTranslation.target(chosen: "ja", source: en, preferred: ["es-ES"]).languageCode == "ja")
+        #expect(!CaptureTranslation.isSame(Locale.Language(identifier: "zh-Hans"), Locale.Language(identifier: "zh-TW")))
+        #expect(CaptureTranslation.isSame(Locale.Language(identifier: "es-MX"), es))
+    }
+
     /// Otherwise a click on a visible drawing would pick the effect below it.
     @Test func aClickPicksWhatIsDrawnOnTop() {
         var document = AnnotationDocument()

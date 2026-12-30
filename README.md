@@ -56,7 +56,11 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
   menu. They load on demand and release memory when done. With web search enabled, Brave receives
   your question. The image stays on your Mac.
 - **History:** saved conversations by day, with their captures. Search it, continue a conversation,
-  delete it, or have it cleaned up after some days.
+  delete it, or have it cleaned up after some days: by default it is kept until you delete it, and the bottom of the
+  History window has both how long to keep it and **Delete All**.
+- **Translate a capture (macOS 26):** ⌘T puts the translation in the place of the original text, and
+  ⌘T again shows the original. It is read and translated on the Mac, and what you covered is not read.
+  Choose the language and download others in Settings → Translation.
 
 | Conversation | History |
 | --- | --- |
@@ -176,7 +180,10 @@ swift test --filter realModels
 | ⌘R | Select the last area on its original display |
 | ⌘C · ⌘S · ⇧⌘S | Copy · Save · Save As |
 | ⌘Z · ⇧⌘Z · Delete | Undo · Redo · Delete the selected drawing |
-| Arrows (with ⇧, 10 points) | Move the area or the selected drawing |
+| Tab · ⇧Tab | Choose a window, then the next or the previous one |
+| Arrows (with ⇧, 10 points) | Start an area without the mouse; move it or the selected drawing |
+| ⌥ and arrows (with ⇧, 10 points) | Change the size of the area |
+| ⌘T | Translate the text of the area, or show the original again (macOS 26) |
 | ⇧ while dragging | Square, circle, or a line at 45° |
 | Esc | Close the question, then cancel |
 
