@@ -418,6 +418,14 @@ final class CanvasView: NSView, NSTextViewDelegate {
             // While it is held it moves by itself: the repetition of the keyboard is slow, and each one has its own.
             if event.isARepeat, hold != nil { return }
             let way = Self.way(event.keyCode)
+            // With ⌘ down macOS never says that the arrow went up, so this cannot be held: it goes to the edge.
+            if event.modifierFlags.contains(.command) {
+                stopHolding()
+                guard !event.isARepeat, model.region != nil, model.selectedID == nil else { return }
+                let far = max(bounds.width, bounds.height)
+                if event.modifierFlags.contains(.option) { resize(way.dx * far, way.dy * far) } else { nudge(way.dx * far, way.dy * far, undoable: false) }
+                return
+            }
             defer { startHolding(event) }
             if model.region == nil {
                 // Something to start from, without the mouse.

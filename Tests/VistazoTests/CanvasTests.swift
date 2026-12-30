@@ -128,6 +128,27 @@ import Testing
         canvas.moveHeld(for: 0.05)
         #expect(model.region == left && !model.isDragging)
 
+        // With ⌘ macOS never says that the arrow went up, so nothing may go on moving: it goes to the edge at once.
+        let middle = CGRect(x: 300, y: 300, width: 100, height: 100)
+        model.region = middle
+        arrow(126, .command)
+        arrow(126, .command, isRepeat: true)
+        for _ in 0..<60 { canvas.moveHeld(for: 1.0 / 60) }
+        #expect(model.region == CGRect(x: 300, y: 0, width: 100, height: 100) && !model.isDragging)
+        arrow(125); arrow(125, down: false)
+        #expect(model.region?.minY == 1)
+        model.region = middle
+        arrow(124, [.command, .option])
+        #expect(model.region == CGRect(x: 300, y: 300, width: canvas.bounds.maxX - 300, height: 100))
+        // ⌘ pressed while the arrow was already moving it.
+        model.region = middle
+        arrow(123)
+        canvas.flagsChanged(with: NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                                                   characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: 55)!)
+        arrow(123, .command, isRepeat: true)
+        for _ in 0..<60 { canvas.moveHeld(for: 1.0 / 60) }
+        #expect(model.region?.minX == 299)
+
         // A drawing: one step to undo, however long it was held.
         model.document.add(Annotation(tool: .rectangle, points: [.zero, CGPoint(x: 50, y: 50)], style: InkStyle()))
         model.tool = .move

@@ -183,6 +183,7 @@ swift test --filter realModels
 | Tab · ⇧Tab | Choose a window, then the next or the previous one |
 | Arrows (with ⇧, 10 points) | Start an area without the mouse; move it or the selected drawing. Hold them to go faster |
 | ⌥ and arrows (with ⇧, 10 points) | Change the size of the area. Hold them to go faster |
+| ⌘ and arrows (with ⌥, its size) | Take the area to the edge of the screen |
 | ⌘T | Translate the text of the area, or show the original again (macOS 26) |
 | ⇧ while dragging | Square, circle, or a line at 45° |
 | Esc | Close the question, then cancel |
