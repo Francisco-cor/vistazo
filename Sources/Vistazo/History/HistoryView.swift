@@ -43,6 +43,8 @@ struct HistoryView: View {
     }
 
     var body: some View {
+        // Searches every conversation, so once.
+        let days = days
         NavigationSplitView {
             List(selection: $pick.selection) {
                 ForEach(days, id: \.day) { day in

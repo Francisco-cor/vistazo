@@ -176,6 +176,14 @@ final class ChatSession: ObservableObject {
         let messages = conversation.messages, effort = settings.effort(of: model)
         task = Task {
             var notice: ChatMessage.Notice?, stats: LocalStats?, sources: [WebSource] = [], suggestions: String?
+            // Each change draws the whole answer again, and there can be a hundred a second.
+            var waiting = "", shown = ContinuousClock.now - .seconds(1)
+            @MainActor func show() {
+                guard !waiting.isEmpty else { return }
+                partial? += waiting
+                waiting = ""
+                shown = .now
+            }
             do {
                 let (capture, added) = try await attachments(messages)
                 let key = try await key(model.provider)
@@ -184,9 +192,11 @@ final class ChatSession: ObservableObject {
                 for try await event in client.stream(model, key: key, messages: messages, image: capture, added: added, effort: effort, conversation: conversation.id, search: web) {
                     switch event {
                     case .text(let t):
-                        search = nil
-                        partial? += t
+                        if search != nil { search = nil }
+                        waiting += t
+                        if shown.duration(to: .now) >= .milliseconds(80) { show() }
                     case .searching(let query):
+                        show()
                         search = Search(query: query ?? search?.query)
                         // What it said before searching is another paragraph.
                         if partial?.isEmpty == false, partial?.hasSuffix("\n") == false { partial? += "\n\n" }
@@ -205,6 +215,7 @@ final class ChatSession: ObservableObject {
                     notice = .stopped
                 }
             }
+            show()
             finish(model, notice, stats, sources, suggestions)
         }
     }

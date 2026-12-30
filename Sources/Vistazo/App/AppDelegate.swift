@@ -60,12 +60,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settings.conversationShortcutActive = hotKey.register(shortcut)
         }
 
+        Output.removeOldTemporaries()
         Task {
             await history.load()
             history.prune(days: settings.historyDays)
         }
         pruneTimer = .scheduledTimer(withTimeInterval: 86400, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self.map { $0.history.prune(days: $0.settings.historyDays) } }
+            MainActor.assumeIsolated { Output.removeOldTemporaries(); self.map { $0.history.prune(days: $0.settings.historyDays) } }
         }
         pruneTimer?.tolerance = 3600
 

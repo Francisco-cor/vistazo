@@ -5,15 +5,17 @@ import UniformTypeIdentifiers
 /// Copy, save, share and read the text of a finished capture.
 @MainActor
 enum Output {
-    static func copy(_ image: CGImage, scale: CGFloat, screen: NSScreen) {
-        guard let png = ImageFile.png(image, scale: scale) else { return fail(screen) }
+    /// `png` is the file if it was already made.
+    static func copy(_ image: CGImage, png: Data? = nil, scale: CGFloat, screen: NSScreen) {
+        guard let png = png ?? ImageFile.png(image, scale: scale) else { return fail(screen) }
         let board = NSPasteboard.general
         board.clearContents()
         board.setData(png, forType: .png)
         Toast.show("Copied to the clipboard", symbol: "doc.on.doc", image: image, on: screen)
     }
 
-    static func save(_ image: CGImage, scale: CGFloat, folder: URL, screen: NSScreen) throws {
+    @discardableResult
+    static func save(_ image: CGImage, scale: CGFloat, folder: URL, screen: NSScreen) throws -> Data {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var url = folder.appending(path: fileName + ".png")
         var n = 2
@@ -21,10 +23,11 @@ enum Output {
             url = folder.appending(path: "\(fileName) (\(n)).png")
             n += 1
         }
-        try write(image, scale, to: url)
+        let png = try write(image, scale, to: url)
         Toast.show("Saved in \(folder.lastPathComponent)", symbol: "checkmark.circle", image: image, on: screen) {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         }
+        return png
     }
 
     /// Returns false if the user cancels.
@@ -98,9 +101,22 @@ enum Output {
         Toast.show("The image could not be prepared.", symbol: "exclamationmark.triangle", on: screen)
     }
 
-    private static func write(_ image: CGImage, _ scale: CGFloat, to url: URL) throws {
+    @discardableResult
+    private static func write(_ image: CGImage, _ scale: CGFloat, to url: URL) throws -> Data {
         guard let data = ImageFile.png(image, scale: scale) else { throw AIError.badImage }
         try data.write(to: url, options: .atomic)
+        return data
+    }
+
+    /// Another app may still have a shared capture open, so it is deleted a day later.
+    static func removeOldTemporaries(in folder: URL = FileManager.default.temporaryDirectory, olderThan age: TimeInterval = 86400) {
+        let files = FileManager.default
+        for url in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        where url.lastPathComponent.hasPrefix("Vistazo-") {
+            guard let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                  date.timeIntervalSinceNow < -age else { continue }
+            try? files.removeItem(at: url)
+        }
     }
 
     private static func temporary(_ image: CGImage, _ scale: CGFloat) -> URL? {

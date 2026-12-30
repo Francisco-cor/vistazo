@@ -91,7 +91,12 @@ final class ChatWindows: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
-    func windowWillClose(_ notification: Notification) { windows.removeAll { $0 === notification.object as? NSWindow } }
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? ChatWindow else { return }
+        // Nobody will see this answer, and it would go on using tokens or memory. A saved one gets to the history.
+        if !window.session.savesHistory { window.session.stop() }
+        windows.removeAll { $0 === window }
+    }
 }
 
 final class ChatWindow: EditablePanel {

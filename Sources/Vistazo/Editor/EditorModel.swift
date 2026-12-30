@@ -98,8 +98,8 @@ final class EditorModel: ObservableObject {
     func select(_ id: UUID?) {
         selectedID = nil
         styleEditIsOpen = false
-        if let id, let a = document[id], !a.isMask {
-            style = a.style
+        if let id, let a = document[id] {
+            if !a.isMask { style = a.style }
             selectedID = id
         }
     }

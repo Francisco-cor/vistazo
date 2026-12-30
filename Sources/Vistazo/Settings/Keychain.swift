@@ -16,6 +16,17 @@ enum Keychain {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Nil only when there is nothing saved. Fails if macOS withholds it.
+    static func find(_ account: String) throws -> String? {
+        var q = query(account)
+        q[kSecReturnData] = true
+        var out: CFTypeRef?
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        if status == errSecItemNotFound { return nil }
+        if let problem = problem(status, .signedOut, replaced: wasReplaced) { throw problem }
+        return (out as? Data).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
     static func write(_ secret: String, for account: String) throws {
         let data = Data(secret.utf8)
         var status = SecItemUpdate(query(account) as CFDictionary, [kSecValueData: data] as CFDictionary)

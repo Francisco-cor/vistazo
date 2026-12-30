@@ -44,24 +44,27 @@ actor ChatGPTAccount {
     private static let keychainAccount = "chatgpt"
 
     private let session: URLSession
-    private let load: () -> String?
+    private let load: () throws -> String?
     private let store: (String) throws -> Void
     private var cached: Record?
     private var refreshing: Task<String, Error>?
 
     init(session: URLSession = .init(configuration: .ephemeral),
-         load: @escaping () -> String? = { Keychain.read(keychainAccount) },
+         load: @escaping () throws -> String? = { try Keychain.find(keychainAccount) },
          store: @escaping (String) throws -> Void = { try Keychain.write($0, for: keychainAccount) }) {
         self.session = session
         self.load = load
         self.store = store
     }
 
-    var record: Record {
+    var record: Record { (try? saved()) ?? Record() }
+
+    /// Fails, and tries again the next time, if the keychain does not answer. That is not being signed out.
+    private func saved() throws -> Record {
         if let cached { return cached }
-        let saved = load().flatMap { try? JSONDecoder().decode(Record.self, from: Data($0.utf8)) }
-        cached = saved ?? Record()
-        return cached!
+        let found = try load().flatMap { try? JSONDecoder().decode(Record.self, from: Data($0.utf8)) } ?? Record()
+        cached = found
+        return found
     }
 
     private func save(_ r: Record) throws {
@@ -74,7 +77,7 @@ actor ChatGPTAccount {
     /// Opens the browser through `open` and waits for the answer. With `newAccount` the user can
     /// register an account other than the last one.
     func signIn(newAccount: Bool = false, timeout: Duration = .seconds(180), open: @escaping @Sendable (URL) -> Void) async throws {
-        let current = record
+        let current = try saved()
         let knownClient = newAccount ? nil : current.clientID
         // Keep the host ID even if this attempt does not finish.
         try save(current)
@@ -127,7 +130,7 @@ actor ChatGPTAccount {
 
     /// Returns false if OpenAI could not be told; the tokens are erased from this Mac in any case.
     func signOut() async throws -> Bool {
-        var r = record
+        var r = try saved()
         guard let tokens = r.tokens else { return true }
         r.tokens = nil
         try save(r)
@@ -144,7 +147,7 @@ actor ChatGPTAccount {
     /// A token that is valid for the next request. The refresh token works only once, so
     /// simultaneous callers share the same renewal.
     func accessToken() async throws -> String {
-        guard let tokens = record.tokens else { throw AIError.signedOut }
+        guard let tokens = try saved().tokens else { throw AIError.signedOut }
         if tokens.expires > .now.addingTimeInterval(120) { return tokens.access }
         if let refreshing { return try await refreshing.value }
         let task = Task { try await refresh(tokens) }

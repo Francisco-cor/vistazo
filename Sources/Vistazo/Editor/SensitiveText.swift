@@ -5,8 +5,8 @@ enum SensitiveText {
     private static let patterns = [
         // Email addresses, allowing for spacing introduced by OCR.
         #"[^\s@]+\s*@\s*[^\s@]+\s*\.\s*[a-z]{2,}"#,
-        // Phone numbers, cards and long numeric identifiers.
-        #"(?<!\d)(?:\d[\s().\-]*){9,}\d"#,
+        // Phone numbers, cards and long numeric identifiers. A phone number in Spain has 9 digits.
+        #"(?<!\d)(?:\d[\s().\-]*){8,}\d"#,
         #"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]){11,30}\b"#,
         // Credentials with a label, or common key prefixes.
         #"\b(?:password|passwd|contraseña|contrasena|clave|api[_ -]?key|access[_ -]?token|token|secret|authorization)\s*[:=]\s*\S+"#,

@@ -12,6 +12,7 @@ enum Tool: String, CaseIterable, Identifiable {
         }
     }
     var isFreehand: Bool { self == .pen || self == .highlighter }
+    var isEffect: Bool { self == .pixelate || self == .blur }
     var isBox: Bool { [.rectangle, .ellipse, .pixelate, .blur].contains(self) }
     var drawsAnnotation: Bool { self != .region && self != .move }
 

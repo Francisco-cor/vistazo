@@ -104,7 +104,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
     private func drawOverlay(_ ctx: CGContext) {
         var shown = model.document.annotations.filter { $0.id != editedID }
         if case .draw(let a) = drag { shown.insert(a, at: shown.firstIndex(where: \.isMask) ?? shown.endIndex) }
-        shown.forEach { model.renderer.draw($0, in: ctx) }
+        Renderer.inOrder(shown).forEach { model.renderer.draw($0, in: ctx) }
 
         let focus = model.region ?? hovered
         ctx.setFillColor(CGColor(gray: 0, alpha: 0.45))
@@ -184,9 +184,12 @@ final class CanvasView: NSView, NSTextViewDelegate {
     }
     override func mouseMoved(with event: NSEvent) {
         let p = location(event)
+        let isFirst = pointer == nil
         pointer = p
-        if model.region == nil {
-            hovered = model.capture.windows.first { $0.contains(p) }?.intersection(bounds)
+        let window = model.region == nil ? model.capture.windows.first { $0.contains(p) }?.intersection(bounds) : hovered
+        // Drawing covers the whole display, so only when something changes.
+        if model.region == nil, isFirst || window != hovered {
+            hovered = window
             refresh()
         } else {
             updateCursor()

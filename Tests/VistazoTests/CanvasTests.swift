@@ -390,6 +390,13 @@ import Testing
         for _ in 0..<100 where model.scan == .running { await Task.yield() }
         #expect(model.scan == .review && model.document.annotations.count == 2)
         #expect(model.document.annotations.allSatisfy { $0.isMask })
+        // One box that was a mistake can go without losing the rest, and keeps its look.
+        model.select(model.document.annotations[0].id)
+        model.style.width += 1
+        model.deleteSelected()
+        #expect(model.document.annotations.count == 1 && model.document.annotations[0].style.filled)
+        model.undo()
+        #expect(model.document.annotations.count == 2)
         model.undo()
         #expect(model.document.annotations.isEmpty)
         model.redo()

@@ -69,11 +69,18 @@ final class Renderer {
         }
     }
 
+    /// Blur and pixelation sample the original capture. Over a black box they would show again what it
+    /// hides, so they always go below the drawings.
+    static func inOrder(_ annotations: [Annotation]) -> [Annotation] {
+        annotations.filter(\.tool.isEffect) + annotations.filter { !$0.tool.isEffect }
+    }
+
     /// The capture cropped to `rect`, with annotations, at full resolution.
     func export(_ rect: CGRect, annotations: [Annotation]) -> CGImage? {
         let px = pixelRect(rect)
         guard px.width >= 1, px.height >= 1, let crop = base.cropping(to: px) else { return nil }
-        let rgb = base.colorSpace.flatMap { $0.model == .rgb ? $0 : nil } ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        // Already in the colors of the file, or a 5K capture would be converted once more.
+        let rgb = ImageFile.standardSpace(for: base)
         guard let ctx = CGContext(data: nil, width: crop.width, height: crop.height, bitsPerComponent: 8,
                                   bytesPerRow: 0, space: rgb,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
@@ -81,7 +88,7 @@ final class Renderer {
         ctx.translateBy(x: 0, y: CGFloat(crop.height))
         ctx.scaleBy(x: scale, y: -scale)
         ctx.translateBy(x: -px.minX / scale, y: -px.minY / scale)
-        annotations.forEach { draw($0, in: ctx) }
+        Self.inOrder(annotations).forEach { draw($0, in: ctx) }
         return ctx.makeImage()
     }
 

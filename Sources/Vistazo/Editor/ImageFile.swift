@@ -56,13 +56,15 @@ enum ImageFile {
         return CGImageDestinationFinalize(dest) ? data as Data : nil
     }
 
+    static func standardSpace(for image: CGImage) -> CGColorSpace {
+        CGColorSpace(name: image.colorSpace?.isWideGamutRGB == true ? CGColorSpace.displayP3 : CGColorSpace.sRGB)!
+    }
+
     /// A capture comes in the colors of its display, and that profile carries the model of the monitor.
     private static func inStandardColors(_ image: CGImage) -> CGImage? {
-        let standard = [CGColorSpace.sRGB, CGColorSpace.displayP3]
-        if let name = image.colorSpace?.name, standard.contains(name) { return image }
-        let isWide = image.colorSpace?.isWideGamutRGB ?? false
-        guard let space = CGColorSpace(name: isWide ? CGColorSpace.displayP3 : CGColorSpace.sRGB),
-              let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+        let space = standardSpace(for: image)
+        if let name = image.colorSpace?.name, name == space.name { return image }
+        guard let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return ctx.makeImage()

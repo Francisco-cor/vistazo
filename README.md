@@ -245,6 +245,9 @@ swift test --filter realReaders
 - Exported images carry no date, device, place or author. They contain the pixels, their size and
   density, and a standard color space (sRGB or Display P3) instead of the profile of your display, which
   names its model. The file name includes the date and time.
+- Share and Open in Preview need a file, which stays in your temporary folder. Vistazo deletes those older than
+  a day when it opens, and once a day.
+- Blur and pixelation always go below the other drawings, so they cannot uncover what a box hides.
 - Blurred or pixelated text can sometimes be reconstructed. To hide a password or an account number,
   cover it with a filled rectangle.
 

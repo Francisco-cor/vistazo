@@ -23,7 +23,8 @@ enum ScreenCapture {
     static func allDisplays() async throws -> [DisplayCapture] {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let windows = windowFrames()
-        var out: [DisplayCapture] = []
+        // All at once: with several displays the editor opens sooner, and every still is of the same moment.
+        var shots: [(screen: NSScreen, id: CGDirectDisplayID, image: Task<CGImage, Error>)] = []
         for screen in NSScreen.screens {
             guard let id = screen.displayID, let display = content.displays.first(where: { $0.displayID == id }) else { continue }
             let filter = SCContentFilter(display: display, excludingWindows: [])
@@ -33,7 +34,11 @@ enum ScreenCapture {
             config.height = Int(filter.contentRect.height * scale)
             config.showsCursor = false
             config.captureResolution = .best
-            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+            shots.append((screen, id, Task { try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) }))
+        }
+        var out: [DisplayCapture] = []
+        for (screen, id, shot) in shots {
+            let image = try await shot.value
             let bounds = CGDisplayBounds(id)
             out.append(DisplayCapture(
                 screen: screen, image: image, scale: CGFloat(image.width) / screen.frame.width,

@@ -95,6 +95,20 @@ extension NetworkTests {
         saved.value = String(decoding: try JSONEncoder().encode(r), as: UTF8.self)
     }
 
+    @Test func aKeychainThatDoesNotAnswerIsNotASignOut() async throws {
+        try await signIn(account())
+        let isLocked = Box()
+        isLocked.value = "yes"
+        let a = ChatGPTAccount(session: FakeServer.client.session, load: { [saved] in
+            if isLocked.value != nil { throw AIError.appReplaced }
+            return saved.value
+        }, store: { [saved] in saved.value = $0 })
+        await #expect(throws: AIError.appReplaced) { try await a.accessToken() }
+        // And it is not remembered.
+        isLocked.value = nil
+        #expect(try await a.accessToken() == "first")
+    }
+
     @Test func signInFollowsTheProtocol() async throws {
         let a = account()
         try await signIn(a)

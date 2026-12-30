@@ -150,12 +150,22 @@ private let green = InkStyle(color: InkColor(red: 0, green: 1, blue: 0), width: 
 @Suite struct SensitiveTextTests {
     @Test func recognizesCommonFormats() {
         for line in ["Contact: ana+demo@example.com", "Tel. +52 (81) 1234-5678", "4111 1111 1111 1111",
-                     "Contraseña: ejemplo", "API_KEY = demo", "Bearer exampleToken", "DE89 3704 0044 0532 0130 00"] {
+                     "Contraseña: ejemplo", "API_KEY = demo", "Bearer exampleToken", "DE89 3704 0044 0532 0130 00", "Tel. 612 345 678", "123-45-6789"] {
             #expect(SensitiveText.matches(line), "\(line)")
         }
         for line in ["Invoice 2026-118", "Total: $125", "Reset your password", "Today at 10:45"] {
             #expect(!SensitiveText.matches(line), "\(line)")
         }
+    }
+
+    /// The README says to cover secrets with one of these, so an effect added later must not undo it.
+    @Test(arguments: [Tool.pixelate, .blur]) func effectsDoNotUncoverABoxDrawnByHand(tool: Tool) throws {
+        let black = InkStyle(color: InkColor(red: 0, green: 0, blue: 0), filled: true)
+        var document = AnnotationDocument()
+        document.add(Annotation(tool: .rectangle, points: [CGPoint(x: 20, y: 10), CGPoint(x: 80, y: 40)], style: black))
+        document.add(Annotation(tool: tool, points: [CGPoint(x: 5, y: 5), CGPoint(x: 95, y: 45)], style: InkStyle()))
+        let out = try #require(Renderer(base: picture(), scale: 2).export(CGRect(x: 0, y: 0, width: 100, height: 50), annotations: document.annotations))
+        for x in stride(from: 42, to: 158, by: 5) { for y in stride(from: 22, to: 78, by: 5) { #expect(pixel(out, x, y) == [0, 0, 0]) } }
     }
 
     @Test func opaqueMasksSurviveLaterEffectsAndPngExport() throws {
@@ -244,6 +254,23 @@ private let green = InkStyle(color: InkColor(red: 0, green: 1, blue: 0), width: 
             return try #require(ImageFile.png(out, scale: 2))
         }
         #expect(files[0] == files[1])
+    }
+}
+
+@MainActor @Suite struct TemporaryFileTests {
+    @Test func onlyOldCapturesOfVistazoAreDeleted() throws {
+        let files = FileManager.default, folder = files.temporaryDirectory.appending(path: "tests-\(UUID().uuidString)")
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: folder) }
+        let old = Date.now.addingTimeInterval(-90000)
+        for (name, date) in [("Vistazo-old", old), ("Vistazo-new", .now), ("Another-old", old)] {
+            let url = folder.appending(path: name)
+            try files.createDirectory(at: url, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: url.appending(path: "a.png"))
+            try files.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        }
+        Output.removeOldTemporaries(in: folder)
+        #expect(try files.contentsOfDirectory(atPath: folder.path).sorted() == ["Another-old", "Vistazo-new"])
     }
 }
 

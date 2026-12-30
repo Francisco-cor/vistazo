@@ -244,9 +244,9 @@ final class CaptureSession {
 
         func save(copy: Bool = false) {
             do {
-                try Output.save(image, scale: scale, folder: settings.saveFolder, screen: screen)
+                let png = try Output.save(image, scale: scale, folder: settings.saveFolder, screen: screen)
                 finish()
-                if copy { Output.copy(image, scale: scale, screen: screen) }
+                if copy { Output.copy(image, png: png, scale: scale, screen: screen) }
             } catch {
                 // The overlay sits above modal alerts.
                 panels.forEach { $0.panel.orderOut(nil) }
