@@ -24,11 +24,14 @@ struct Conversation: Codable, Identifiable, Equatable {
 final class HistoryStore: ObservableObject {
     @Published private(set) var conversations: [Conversation] = []
     let folder: URL
+    /// Inside, so its size counts and it goes wherever the history goes.
+    let vault: Vault
     @Published private(set) var isLoading = false
     private var revision = 0
 
-    init(folder: URL = URL.applicationSupportDirectory.appending(path: "Vistazo/History"), loadImmediately: Bool = true) {
+    init(folder: URL = URL.applicationSupportDirectory.appending(path: "Vistazo/History"), loadImmediately: Bool = true, locksmith: Vault.Locksmith = .enclave) {
         self.folder = folder
+        vault = Vault(folder: folder.appending(path: "Vault"), locksmith: locksmith)
         isLoading = !loadImmediately
         if loadImmediately { conversations = Self.read(folder) }
     }
@@ -107,6 +110,7 @@ final class HistoryStore: ObservableObject {
     // Include incomplete saves and unreadable transcripts, but leave unrelated files alone.
     func deleteAll() throws {
         revision += 1
+        try vault.deleteAll()
         let manager = FileManager.default
         let items: [URL]
         do {
@@ -129,6 +133,7 @@ final class HistoryStore: ObservableObject {
     /// Deletes conversations with no activity in the last `days` days, except the open ones: they could not be saved again.
     func prune(days: Int, keeping open: Set<UUID> = [], now: Date = .now) {
         guard days > 0, let limit = Calendar.current.date(byAdding: .day, value: -days, to: now) else { return }
+        vault.prune(before: limit, keeping: open)
         delete(Set(conversations.filter { $0.updated < limit && !open.contains($0.id) }.map(\.id)))
     }
 

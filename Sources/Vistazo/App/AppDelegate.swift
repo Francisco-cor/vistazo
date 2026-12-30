@@ -163,6 +163,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             window.center()
             window.setFrameAutosaveName("History")
             historyWindow = window
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.history.vault.lock() }
+            }
         }
         show(historyWindow)
     }

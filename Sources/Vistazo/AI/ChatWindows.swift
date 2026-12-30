@@ -56,7 +56,7 @@ final class ChatWindows: NSObject, NSWindowDelegate {
     /// Starts again in the same window. What there was stays in the history, and an answer that is arriving gets there too.
     private func clear(_ window: ChatWindow) {
         guard !window.session.isBlank else { return }
-        if !window.session.savesHistory { window.session.stop() }
+        if !window.session.isKept { window.session.stop() }
         fill(window, with: pool.new(capture: nil))
         window.makeKeyAndOrderFront(nil)
     }
@@ -95,7 +95,7 @@ final class ChatWindows: NSObject, NSWindowDelegate {
         guard let window = notification.object as? ChatWindow else { return }
         // Nobody will see this answer, and it would go on using tokens or memory. A conversation that is in the
         // history may be open there too.
-        if !window.session.savesHistory, !window.session.isSaved { window.session.stop() }
+        if !window.session.isKept, !window.session.isSaved { window.session.stop() }
         windows.removeAll { $0 === window }
     }
 }
@@ -180,7 +180,7 @@ private struct ChatButtons: View {
     var body: some View {
         HStack(spacing: 10) {
             Button("Clear", systemImage: "eraser", action: onClear)
-                .help(session.savesHistory ? "Start a new conversation in this window (⌘K). This one stays in the history."
+                .help(session.isKept ? "Start a new conversation in this window (⌘K). This one stays in the history."
                                            : "Start a new conversation in this window (⌘K). Unsaved messages will be lost.")
                 .disabled(session.isBlank)
             Button("New window", systemImage: "plus", action: onNew).help("Open another window with a new conversation (⌘N)")

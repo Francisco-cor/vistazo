@@ -531,10 +531,18 @@ struct QuickQuestionSettings: View {
 struct HistorySettings: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var history: HistoryStore
+    @ObservedObject private var vault: Vault
     var openHistory: () -> Void
     @State private var confirming = false
     @State private var size = 0
     @State private var deletionError: String?
+
+    init(settings: AppSettings, history: HistoryStore, openHistory: @escaping () -> Void) {
+        self.settings = settings
+        self.history = history
+        self.openHistory = openHistory
+        vault = history.vault
+    }
 
     var body: some View {
         Form {
@@ -546,16 +554,26 @@ struct HistorySettings: View {
                 SettingFooter("History is stored on this Mac without its own encryption. Once you send a message with history off, the rest of that chat stays unsaved. Cleanup runs at launch and daily.")
             }
             Section {
+                Picker(selection: $settings.privateChats) {
+                    Text("Never save them").tag(AppSettings.PrivateChats.never)
+                    Text("Save them locked").tag(AppSettings.PrivateChats.locked)
+                } label: { SettingLabel("Private conversations", "lock.fill", .indigo) }
+                .disabled(!settings.keepHistory || !history.vault.isAvailable)
+            } footer: {
+                SettingFooter("Locked ones are encrypted and open in the history with Touch ID or your password. Only this Mac can open them: if it is erased or replaced, they are lost.")
+            }
+            Section {
                 LabeledContent {
-                    Text(verbatim: history.conversations.count.formatted() + (size > 0 ? " · " + size.formatted(.byteCount(style: .file)) : ""))
+                    Text(verbatim: (history.conversations.count + vault.count).formatted() + (size > 0 ? " · " + size.formatted(.byteCount(style: .file)) : ""))
                 } label: { SettingLabel("Saved conversations", "bubble.left.and.bubble.right.fill", .green) }
                     .task(id: history.conversations) { await updateSize() }
+                    .onChange(of: vault.count) { Task { await updateSize() } }
                 HStack {
                     Button("Open History…", action: openHistory)
                     Button("Show in Finder") { NSWorkspace.shared.open(history.folder) }
                         .disabled(!FileManager.default.fileExists(atPath: history.folder.path))
                     Spacer()
-                    Button("Delete All…", role: .destructive) { confirming = true }.disabled(history.conversations.isEmpty && size == 0)
+                    Button("Delete All…", role: .destructive) { confirming = true }.disabled(history.conversations.isEmpty && vault.count == 0 && size == 0)
                 }
             }
         }
@@ -566,7 +584,7 @@ struct HistorySettings: View {
                 catch { deletionError = error.localizedDescription }
                 Task { await updateSize() }
             }
-        } message: { Text("The captures and answers are erased from this Mac. This cannot be undone.") }
+        } message: { Text("The captures and answers are erased from this Mac, also the locked ones. This cannot be undone.") }
         .alert("Could not delete the entire history", isPresented: Binding(
             get: { deletionError != nil }, set: { if !$0 { deletionError = nil } }
         )) { Button("OK") {} } message: { Text(verbatim: deletionError ?? "") }

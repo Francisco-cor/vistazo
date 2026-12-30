@@ -262,7 +262,7 @@ struct ActionsBar: View {
                 HStack(spacing: 2) {
                     SearchToggle(settings: settings) { model.perform(.openSettings) }
                         .frame(width: 26, height: 26)
-                    PrivacyButton(active: model.privateChat || !settings.keepHistory, locked: !settings.keepHistory,
+                    PrivacyButton(active: model.privateChat || !settings.keepHistory, locked: !settings.keepHistory, vault: settings.locksPrivateChats,
                                   setPrivate: model.setPrivateChat)
                         .frame(width: 26, height: 26)
                 }

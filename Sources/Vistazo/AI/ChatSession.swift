@@ -42,6 +42,15 @@ final class ChatSession: ObservableObject {
     @Published private(set) var hasPrivateTurns = false
     @Published private(set) var isPrivate = false
     var savesHistory: Bool { settings.keepHistory && !isPrivate }
+    /// Its place in the vault. Decided with the first private turn: what was promised not to be saved never is.
+    private var lockedID: UUID?
+    private var wasLocked = false
+    private var wantsLock: Bool { settings.keepHistory && settings.privateChats == .locked }
+    /// It is private, and goes to the vault.
+    var isLocked: Bool { isPrivate && wantsLock && (!hasPrivateTurns || lockedID != nil) }
+    /// Something of it stays when its window closes.
+    var isKept: Bool { savesHistory || isLocked }
+    var vaultID: UUID? { lockedID }
 
     func setPrivate(_ value: Bool) {
         guard !hasPrivateTurns else { return }
@@ -60,6 +69,18 @@ final class ChatSession: ObservableObject {
         self.client = client
         self.key = key
         self.searchKey = searchKey
+    }
+
+    /// One from the vault, to go on with it. It goes back there.
+    convenience init(locked: Vault.Bundle, settings: AppSettings, history: HistoryStore) {
+        self.init(conversation: locked.conversation, captureData: locked.capture, settings: settings, history: history)
+        for (name, png) in locked.images {
+            if let image = ImageFile.load(png) { pictures[name] = Picture(id: name, png: png, image: image) }
+        }
+        isPrivate = true
+        hasPrivateTurns = true
+        lockedID = locked.conversation.id
+        wasLocked = true
     }
 
     /// Nothing was asked, written or added yet.
@@ -253,11 +274,14 @@ final class ChatSession: ObservableObject {
 
     private func append(_ message: ChatMessage) {
         if !savesHistory {
+            // What was already in the history stays there, so this is another conversation.
+            if !hasPrivateTurns, isPrivate, wantsLock { lockedID = isSaved ? UUID() : conversation.id }
             isPrivate = true
             hasPrivateTurns = true
         }
         conversation.messages.append(message)
         conversation.updated = .now
+        if isLocked { return lockAway() }
         guard savesHistory else { return }
         // Deleted from the history while the answer was arriving: do not bring it back.
         if isSaved, !history.conversations.contains(where: { $0.id == conversation.id }) { return }
@@ -270,6 +294,21 @@ final class ChatSession: ObservableObject {
         } catch {
             self.error = error.localizedDescription
         }
+    }
+
+    /// If it fails it is only in this window; never in the open history.
+    private func lockAway() {
+        guard let lockedID else { return }
+        // Deleted in the meantime.
+        if wasLocked, !history.vault.contains(lockedID) { return }
+        var copy = conversation
+        copy.id = lockedID
+        let names = copy.messages.flatMap { $0.images ?? [] }
+        let images = Dictionary(names.compactMap { n in picture(n).map { (n, $0.png) } }, uniquingKeysWith: { a, _ in a })
+        do {
+            try history.vault.save(Vault.Bundle(conversation: copy, capture: captureData, images: images))
+            wasLocked = true
+        } catch { self.error = error.localizedDescription }
     }
 }
 
@@ -293,12 +332,22 @@ final class SessionPool {
     }
 
     /// Conversations that somebody has in a window.
-    var openIDs: Set<UUID> { Set((open.objectEnumerator()?.allObjects ?? []).compactMap { ($0 as? ChatSession)?.conversation.id }) }
+    var openIDs: Set<UUID> { Set((open.objectEnumerator()?.allObjects ?? []).compactMap { $0 as? ChatSession }.flatMap { [$0.conversation.id, $0.vaultID].compactMap { $0 } }) }
 
     func session(for c: Conversation) -> ChatSession {
         if let s = open.object(forKey: c.id as NSUUID) { return s }
         let s = ChatSession(conversation: c, captureData: history.capture(c.id), isSaved: true, settings: settings, history: history)
         open.setObject(s, forKey: c.id as NSUUID)
+        return s
+    }
+
+    /// Nil if the vault is locked.
+    func locked(_ id: UUID) -> ChatSession? {
+        guard history.vault.isOpen else { return nil }
+        if let s = open.object(forKey: id as NSUUID) { return s }
+        guard let bundle = history.vault.open(id) else { return nil }
+        let s = ChatSession(locked: bundle, settings: settings, history: history)
+        open.setObject(s, forKey: id as NSUUID)
         return s
     }
 }

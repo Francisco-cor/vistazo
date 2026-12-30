@@ -166,7 +166,7 @@ struct ChatView: View {
                     .disabled(!session.canAttach)
                     Divider().frame(height: 14).padding(.horizontal, 4)
                     SearchToggle(settings: settings, openSettings: openSettings)
-                    PrivacyButton(active: !session.savesHistory, locked: session.hasPrivateTurns || !settings.keepHistory,
+                    PrivacyButton(active: !session.savesHistory, locked: session.hasPrivateTurns || !settings.keepHistory, vault: session.hasPrivateTurns ? session.isLocked : settings.locksPrivateChats,
                                   setPrivate: session.setPrivate)
                     Spacer(minLength: 4)
                     ModelPicker(settings: settings, local: .shared, compact: true, openSettings: openSettings)
@@ -333,17 +333,20 @@ private struct MessageView: View {
 struct PrivacyButton: View {
     let active: Bool
     let locked: Bool
+    /// Private ones are kept, encrypted.
+    var vault = false
     let setPrivate: (Bool) -> Void
 
     var body: some View {
-        Button("Private conversation", systemImage: active ? "eye.slash.fill" : "eye") {
+        Button("Private conversation", systemImage: active ? vault ? "lock.fill" : "eye.slash.fill" : "eye") {
             setPrivate(!active)
         }
         .labelStyle(.iconOnly)
         .foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
         .accessibilityAddTraits(active ? .isSelected : [])
         .disabled(locked)
-        .help(locked ? "New messages in this chat won’t be saved"
+        .help(vault ? "Private conversation. It is saved encrypted, and only opens with Touch ID or your password. The selected provider still receives it."
+              : locked ? "New messages in this chat won’t be saved"
                      : "Private conversation. Skip local history for new messages. The selected provider still receives them.")
     }
 }

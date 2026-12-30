@@ -242,6 +242,11 @@ swift test --filter realReaders
   turn is added, the rest of the conversation stays out of history. Start another chat to save again.
   The same provider and web search rules apply. Private mode does not hide your active window or
   files you export, and does not prevent temporary processing files.
+- By default private conversations are never saved. Settings → History can keep them **locked** instead: each is
+  encrypted (P-256, HKDF, AES-256-GCM) for a key of the Secure Enclave, and the History window opens them with
+  Touch ID or your password. They lock again after 5 minutes, when you close that window, or when the screen
+  locks. How many there are, their size and their dates are visible in the folder. Nothing but this Mac can open
+  them, so a backup restored on another one cannot either.
 - The shield runs Apple Vision locally on request. It looks for likely email addresses, phone and
   account numbers, and some labeled passwords and API keys. It covers entire matching lines with
   opaque boxes. OCR can miss or misread text, and unrelated numbers may match. Review every image,

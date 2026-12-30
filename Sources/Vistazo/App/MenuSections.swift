@@ -120,7 +120,7 @@ struct OpenWindowsView: View {
                 Text(verbatim: "\(open.cards.count)").font(.system(size: 11)).foregroundStyle(.tertiary).monospacedDigit()
                 Spacer()
                 if canCloseAll, open.cards.count > 1 {
-                    Button("Close All") { open.close(open.cards.map(\.window).filter { !$0.session.hasUnsent && $0.session.savesHistory }) }
+                    Button("Close All") { open.close(open.cards.map(\.window).filter { !$0.session.hasUnsent && $0.session.isKept }) }
                         .buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(.secondary)
                         .help("Windows with unsent or private messages stay open.")
                 }

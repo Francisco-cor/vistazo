@@ -1,3 +1,4 @@
+import LocalAuthentication
 import SwiftUI
 
 /// What the history window shows: a conversation of the list, or a new one.
@@ -21,15 +22,29 @@ final class HistoryPick: ObservableObject {
 
 struct HistoryView: View {
     @ObservedObject var history: HistoryStore
+    @ObservedObject var vault: Vault
     @ObservedObject var settings: AppSettings
     let pool: SessionPool
     var takeCapture: ((ChatSession) -> Void)?
     var openSettings: () -> Void
 
     @State private var search = ""
-    @StateObject var pick = HistoryPick()
+    @StateObject var pick: HistoryPick
+
+    init(history: HistoryStore, settings: AppSettings, pool: SessionPool, takeCapture: ((ChatSession) -> Void)? = nil, openSettings: @escaping () -> Void,
+         pick: HistoryPick? = nil) {
+        self.history = history
+        self.settings = settings
+        self.pool = pool
+        self.takeCapture = takeCapture
+        self.openSettings = openSettings
+        vault = history.vault
+        _pick = StateObject(wrappedValue: pick ?? HistoryPick())
+    }
+
     @State private var pendingDelete: Set<UUID> = []
     @State private var deletingAll = false
+    @State private var unlockError: String?
     @State private var deletionError: String?
 
     private var days: [(day: Date, items: [Conversation])] {
@@ -40,8 +55,9 @@ struct HistoryView: View {
 
     private var session: ChatSession? {
         if pick.isNew { return pick.fresh }
-        guard pick.selection.count == 1 else { return nil }
-        return history.conversations.first { pick.selection.contains($0.id) }.map(pool.session)
+        guard pick.selection.count == 1, let id = pick.selection.first else { return nil }
+        if vault.conversations.contains(where: { $0.id == id }) { return pool.locked(id) }
+        return history.conversations.first { $0.id == id }.map(pool.session)
     }
 
     var body: some View {
@@ -49,6 +65,7 @@ struct HistoryView: View {
         let days = days
         NavigationSplitView {
             List(selection: $pick.selection) {
+                if vault.count > 0 { locked }
                 ForEach(days, id: \.day) { day in
                     Section(Self.title(day.day)) {
                         ForEach(day.items) { Row(conversation: $0, history: history).tag($0.id) }
@@ -59,7 +76,7 @@ struct HistoryView: View {
                 Button("Delete", role: .destructive) { pendingDelete = ids }.disabled(ids.isEmpty)
             }
             .onDeleteCommand { pendingDelete = pick.selection }
-            .safeAreaInset(edge: .bottom, spacing: 0) { if !history.conversations.isEmpty { retention } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if !history.conversations.isEmpty || vault.count > 0 { retention } }
             .searchable(text: $search, placement: .sidebar, prompt: "Search questions and answers")
             .navigationSplitViewColumnWidth(min: 240, ideal: 290)
             .toolbar {
@@ -74,10 +91,10 @@ struct HistoryView: View {
                 }
             }
             .overlay {
-                if history.isLoading { ProgressView() } else if history.conversations.isEmpty {
+                if history.isLoading { ProgressView() } else if history.conversations.isEmpty, vault.count == 0 {
                     ContentUnavailableView("No questions yet", systemImage: "sparkles",
                                            description: Text("Take a capture and press Ask AI, or start a conversation from the menu bar. Your questions will be kept here."))
-                } else if days.isEmpty {
+                } else if days.isEmpty, vault.count == 0 {
                     ContentUnavailableView.search(text: search)
                 }
             }
@@ -96,10 +113,15 @@ struct HistoryView: View {
             Button("Delete", systemImage: "trash") { pendingDelete = pick.selection }.disabled(pick.selection.isEmpty)
         }
         .onChange(of: history.conversations.map(\.id)) { pick.follow($1) }
+        .onChange(of: vault.isOpen) { if !vault.isOpen { pick.selection.formIntersection(history.conversations.map(\.id)) } }
+        .alert("The private conversations stay locked", isPresented: Binding(
+            get: { unlockError != nil }, set: { if !$0 { unlockError = nil } }
+        )) { Button("OK") {} } message: { Text(verbatim: unlockError ?? "") }
         .confirmationDialog("Delete \(pendingDelete.count) conversations?", isPresented: Binding(
             get: { !pendingDelete.isEmpty }, set: { if !$0 { pendingDelete = [] } }
         )) {
             Button("Delete", role: .destructive) {
+                vault.delete(pendingDelete)
                 history.delete(pendingDelete)
                 pick.selection.subtract(pendingDelete)
                 pendingDelete = []
@@ -110,11 +132,36 @@ struct HistoryView: View {
                 do { try history.deleteAll() } catch { deletionError = error.localizedDescription }
                 pick.selection = []
             }
-        } message: { Text("The captures and answers are erased from this Mac. This cannot be undone.") }
+        } message: { Text("The captures and answers are erased from this Mac, also the locked ones. This cannot be undone.") }
         .alert("Could not delete the entire history", isPresented: Binding(
             get: { deletionError != nil }, set: { if !$0 { deletionError = nil } }
         )) { Button("OK") {} } message: { Text(verbatim: deletionError ?? "") }
         .frame(minWidth: 720, minHeight: 440)
+    }
+
+    /// The private conversations, behind Touch ID or the password.
+    private var locked: some View {
+        Section {
+            if vault.isOpen {
+                ForEach(vault.conversations.filter { search.isEmpty || $0.matches(search) }) { Row(conversation: $0, history: history, isLocked: true).tag($0.id) }
+                if vault.unreadable > 0 { Text("\(vault.unreadable) cannot be opened on this Mac").font(.caption).foregroundStyle(.secondary) }
+            } else {
+                Button { unlock() } label: { Label("Unlock \(vault.count)…", systemImage: "lock.fill") }.buttonStyle(.borderless)
+            }
+        } header: {
+            HStack {
+                Text("Private")
+                Spacer()
+                if vault.isOpen { Button("Lock", systemImage: "lock.open.fill") { vault.lock() }.labelStyle(.iconOnly).buttonStyle(.borderless).help("Lock the private conversations") }
+            }
+        }
+    }
+
+    private func unlock() {
+        Task {
+            do { try await vault.unlock() } catch let error as LAError where [.userCancel, .appCancel, .systemCancel].contains(error.code) {
+            } catch { unlockError = error.localizedDescription }
+        }
     }
 
     /// Captures often have private things, so how long they stay is in sight.
@@ -155,6 +202,7 @@ struct HistoryView: View {
     private struct Row: View {
         let conversation: Conversation
         let history: HistoryStore
+        var isLocked = false
         @State private var thumbnail: CGImage?
 
         var body: some View {
@@ -162,7 +210,7 @@ struct HistoryView: View {
                 Group {
                     if let thumbnail { Image(decorative: thumbnail, scale: 2).resizable().scaledToFill() } else {
                         Color.secondary.opacity(0.15).overlay {
-                            if conversation.withoutCapture == true { Image(systemName: "text.bubble").foregroundStyle(.secondary) }
+                            if isLocked { Image(systemName: "lock.fill").foregroundStyle(.secondary) } else if conversation.withoutCapture == true { Image(systemName: "text.bubble").foregroundStyle(.secondary) }
                         }
                     }
                 }
@@ -178,7 +226,7 @@ struct HistoryView: View {
             }
             .padding(.vertical, 2)
             .task(id: conversation.id) {
-                guard thumbnail == nil else { return }
+                guard thumbnail == nil, !isLocked else { return }
                 thumbnail = await history.thumbnail(conversation)
             }
         }

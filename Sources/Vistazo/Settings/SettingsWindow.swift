@@ -22,7 +22,7 @@ final class SettingsWindow: NSTabViewController {
         }
         add(String(localized: "General"), "gearshape", height: 510, GeneralSettings(settings: settings, setRecording: onRecording))
         add(String(localized: "Models"), "cpu", height: 640, ModelsSettings(settings: settings))
-        add(String(localized: "History"), "clock", height: 300, HistorySettings(settings: settings, history: history, openHistory: openHistory))
+        add(String(localized: "History"), "clock", height: 440, HistorySettings(settings: settings, history: history, openHistory: openHistory))
         add(String(localized: "Quick Questions"), "text.bubble", height: 510, QuickQuestionSettings(settings: settings))
         if CaptureTranslation.isAvailable {
             add(String(localized: "Translation"), "translate", height: 560, TranslationSettings(settings: settings))

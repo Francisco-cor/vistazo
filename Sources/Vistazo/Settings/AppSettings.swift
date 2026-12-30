@@ -63,6 +63,9 @@ final class AppSettings: ObservableObject {
     @Published var acceptAction: AcceptAction { didSet { store(acceptAction, "acceptAction") } }
     @Published var saveFolder: URL { didSet { store(saveFolder, "saveFolder") } }
     @Published var keepHistory: Bool { didSet { store(keepHistory, "keepHistory") } }
+    /// What happens with private conversations.
+    enum PrivateChats: String, Codable { case never, locked }
+    @Published var privateChats: PrivateChats { didSet { store(privateChats, "privateChats") } }
     /// 0 keeps everything.
     @Published var historyDays: Int { didSet { store(historyDays, "historyDays") } }
     /// Where captures are translated to. Empty for the language of the Mac.
@@ -91,6 +94,7 @@ final class AppSettings: ObservableObject {
         acceptAction = load("acceptAction", .copy)
         saveFolder = load("saveFolder", URL.picturesDirectory.appending(path: "Vistazo"))
         keepHistory = load("keepHistory", true)
+        privateChats = load("privateChats", .never)
         historyDays = load("historyDays", 0)
         translationLanguage = load("translationLanguage", "")
         showsAsk = load("showsAsk", false)
@@ -121,6 +125,8 @@ final class AppSettings: ObservableObject {
             store(2, "modelDefaults")
         }
     }
+
+    var locksPrivateChats: Bool { keepHistory && privateChats == .locked }
 
     subscript(p: Provider) -> ProviderState {
         get {
