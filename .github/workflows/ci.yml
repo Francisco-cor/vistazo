@@ -1,7 +1,8 @@
 name: CI
 on:
-  push: { branches: [main] }
-  pull_request:
+  # The prototype for Windows and Linux has its own workflow.
+  push: { branches: [main], paths-ignore: [desktop/**, .github/workflows/desktop.yml] }
+  pull_request: { paths-ignore: [desktop/**, .github/workflows/desktop.yml] }
 permissions:
   contents: read
 jobs:

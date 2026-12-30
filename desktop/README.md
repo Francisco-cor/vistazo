@@ -28,7 +28,7 @@ On GNOME 51.2 on Wayland (Fedora 45, in a virtual machine), with one display at 
 100% + 200%: the shortcut, both permissions, the capture, selecting, and pinning. A pin stays on top of other apps and can be
 dragged to the other display. The arrow and the exact pixels of the copy were checked at 100%.
 
-**Not tested yet:** Windows with several displays at different scales, and the workflow in `desktop.yml`, which uses MSVC.
+**Not tested yet:** Windows with several displays at different scales.
 After the changes for GNOME, Windows was tested again, and KDE only in a nested KWin.
 
 A capture that was waiting is given up if the desktop portal closes, and the shortcut is asked for again.

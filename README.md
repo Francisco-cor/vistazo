@@ -5,7 +5,7 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 
 ![The editor over a capture, with the question box open](docs/editor.png)
 
-[En español](#en-español)
+[En español](#en-español) · [Windows and Linux](#windows-and-linux)
 
 ## What it does
 
@@ -291,6 +291,28 @@ Developer ID certificate.
   `VISTAZO_DISPLAYS=1 swift test --filter DisplayTests`. It shows a small square on each one and
   compares its edges, pixel by pixel.
 
+## Windows and Linux
+
+There is an early prototype in [`desktop/`](desktop/README.md), written with Qt 6. It is not ready for daily use, and there
+is nothing to download yet: you have to build it.
+
+| | macOS | Windows and Linux |
+| --- | --- | --- |
+| Global shortcut, frozen screen, choosing an area | Yes | Yes |
+| Drawing | All the tools | Pen, arrow and rectangle |
+| Copy, and pin on top of other windows | Yes | Yes |
+| Asking a model, reading text, translating, history | Yes | Not yet |
+
+It has been tried on Windows 11, KDE Plasma and GNOME. Its README says exactly how, and what is known to fail.
+
+Both live in this repository, and neither uses the code of the other:
+
+| Folder | What it has |
+| --- | --- |
+| `Sources/`, `Tests/`, `Resources/`, `scripts/` | The app for macOS |
+| `Local/` | Its helper that runs models on the Mac |
+| `desktop/` | The prototype for Windows and Linux |
+
 ## En español
 
 Capturas de pantalla para macOS al estilo de Spectacle, de KDE: eliges un área, dibujas encima ahí
@@ -322,6 +344,12 @@ Puedes comprobar su disponibilidad en Ajustes → General.
   tamaño, ajustar la opacidad y copiar la imagen a resolución completa.
 - **⌘R** recupera la última área en el editor. También puedes elegir **Capturar última área** en
   el menú de Vistazo. Se usa una captura nueva de la misma pantalla. El encuadre se olvida al salir.
+
+### Windows y Linux
+
+Hay un prototipo inicial en [`desktop/`](desktop/README.md), hecho con Qt 6. Captura, selecciona, dibuja (lápiz, flecha y
+rectángulo), copia y fija encima de otras ventanas. Todavía no tiene preguntas a modelos, lectura de texto, traducción ni
+historial, y hay que compilarlo.
 
 ## License
 
