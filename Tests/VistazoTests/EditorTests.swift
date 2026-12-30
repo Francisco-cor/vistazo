@@ -175,3 +175,118 @@ private let green = InkStyle(color: InkColor(red: 0, green: 1, blue: 0), width: 
         #expect(pixel(decoded, 120, 10) == [0, 0, 255])
     }
 }
+
+/// What a picture says besides its pixels.
+@Suite struct ExportPrivacyTests {
+    /// Names of the chunks of a PNG.
+    private static func chunks(_ png: Data) -> [String] {
+        let b = [UInt8](png)
+        var out: [String] = [], i = 8
+        while i + 8 <= b.count {
+            out.append(String(decoding: b[(i + 4)..<(i + 8)], as: UTF8.self))
+            i += 12 + b[i..<(i + 4)].reduce(0) { $0 << 8 | Int($1) }
+        }
+        return out
+    }
+
+    static func properties(_ data: Data) throws -> [String: Any] {
+        let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        return try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any])
+    }
+
+    /// A capture as it arrives from a monitor, with the profile of that monitor.
+    private static func fromMonitor(_ w: Int = 200, _ h: Int = 100) throws -> CGImage {
+        let space = try #require(CGColorSpace(calibratedRGBWhitePoint: [0.95, 1, 1.09], blackPoint: [0, 0, 0], gamma: [2.2, 2.2, 2.2],
+                                              matrix: [0.41, 0.21, 0.02, 0.36, 0.72, 0.12, 0.18, 0.07, 0.95]))
+        return try #require(picture(w, h).copy(colorSpace: space))
+    }
+
+    @Test func filesDoNotNameTheMonitor() throws {
+        let png = try #require(ImageFile.png(Self.fromMonitor(), scale: 2))
+        #expect(Set(Self.chunks(png)).isSubset(of: ["IHDR", "sRGB", "iCCP", "cICP", "eXIf", "pHYs", "IDAT", "IEND"]))
+        let about = try Self.properties(png)
+        #expect((about["ProfileName"] as? String)?.hasPrefix("sRGB") == true)
+        #expect((about["DPIWidth"] as? Double).map { abs($0 - 144) < 1 } == true)
+        // Only the size and the color space, no date, device, place or author.
+        let exif = about["{Exif}"] as? [String: Any] ?? [:]
+        #expect(Set(exif.keys).isSubset(of: ["PixelXDimension", "PixelYDimension", "ColorSpace"]))
+        #expect(about["{GPS}"] == nil && about["{IPTC}"] == nil)
+
+        // Noise does not fit as PNG, so it goes to the model as JPEG.
+        let size = 300
+        var noise = SystemRandomNumberGenerator()
+        var bytes = (0..<(size * size * 4)).map { $0 % 4 == 3 ? 255 : UInt8.random(in: 0...255, using: &noise) }
+        let space = try #require(Self.fromMonitor().colorSpace)
+        let image = try #require(CGContext(data: &bytes, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4, space: space,
+                                           bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
+        let jpeg = try #require(ImageFile.attachment(image, maxBytes: 200_000))
+        #expect(jpeg.mimeType == "image/jpeg")
+        #expect((try Self.properties(jpeg.data)["ProfileName"] as? String)?.hasPrefix("sRGB") == true)
+    }
+
+    @Test func wideColorsAreKept() throws {
+        let p3 = try #require(picture().copy(colorSpace: CGColorSpace(name: CGColorSpace.displayP3)!))
+        let png = try #require(ImageFile.png(p3))
+        #expect(try Self.properties(png)["ProfileName"] as? String == "Display P3")
+    }
+
+    /// Two captures that differ only under the mask must give the same file, byte by byte.
+    @Test func nothingUnderAMaskReachesTheFile() throws {
+        let area = CGRect(x: 0, y: 0, width: 100, height: 50)
+        let mask = Annotation(tool: .rectangle, points: [CGPoint(x: 10, y: 10), CGPoint(x: 60, y: 30)],
+                              style: InkStyle(color: InkColor(red: 0, green: 0, blue: 0), filled: true), isMask: true)
+        let secret = Annotation(tool: .rectangle, points: [CGPoint(x: 20, y: 15), CGPoint(x: 50, y: 25)], style: green)
+        let plain = picture()
+        let withSecret = try #require(Renderer(base: plain, scale: 2).export(area, annotations: [secret]))
+        #expect(ImageFile.png(plain) != ImageFile.png(withSecret))
+        let files = try [plain, withSecret].map { base in
+            let out = try #require(Renderer(base: base, scale: 2).export(area, annotations: [mask]))
+            return try #require(ImageFile.png(out, scale: 2))
+        }
+        #expect(files[0] == files[1])
+    }
+}
+
+/// With the real displays, so it needs the screen recording permission: VISTAZO_DISPLAYS=1 swift test --filter DisplayTests
+@MainActor @Suite(.serialized) struct DisplayTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_DISPLAYS"] != nil))
+    func everyDisplayIsCapturedAtItsOwnDensity() async throws {
+        try #require(ScreenCapture.isAllowed, "Allow screen recording for this terminal")
+        // The same square, in points, on every display.
+        let box = CGRect(x: 301, y: 203, width: 101, height: 57)
+        let windows = NSScreen.screens.map { screen in
+            let w = NSWindow(contentRect: CGRect(x: screen.frame.minX + box.minX, y: screen.frame.maxY - box.maxY, width: box.width, height: box.height),
+                             styleMask: .borderless, backing: .buffered, defer: false)
+            w.isReleasedWhenClosed = false
+            w.level = .popUpMenu
+            w.hasShadow = false
+            w.backgroundColor = NSColor(srgbRed: 1, green: 0, blue: 1, alpha: 1)
+            w.orderFrontRegardless()
+            return w
+        }
+        defer { windows.forEach { $0.close() } }
+        try await Task.sleep(for: .milliseconds(700))
+        let captures = try await ScreenCapture.allDisplays()
+        #expect(captures.count == NSScreen.screens.count)
+        func isPink(_ p: [Int]) -> Bool { p[0] > 200 && p[1] < 90 && p[2] > 200 }
+        for c in captures {
+            let s = c.screen.backingScaleFactor
+            print("Display \(c.screen.frame) at \(s)x: \(c.image.width) × \(c.image.height) pixels")
+            #expect(c.scale == s)
+            #expect(c.image.width == Int(c.screen.frame.width * s) && c.image.height == Int(c.screen.frame.height * s))
+            let renderer = Renderer(base: c.image, scale: c.scale)
+            let inside = try #require(renderer.export(box, annotations: []))
+            #expect(inside.width == Int(box.width * s) && inside.height == Int(box.height * s))
+            for (x, y) in [(0, 0), (inside.width - 1, 0), (0, inside.height - 1), (inside.width - 1, inside.height - 1)] {
+                #expect(isPink(pixel(inside, x, y)), "corner \(x), \(y)")
+            }
+            // One point more on each side is no longer the window.
+            let around = try #require(renderer.export(box.insetBy(dx: -1, dy: -1), annotations: []))
+            for (x, y) in [(0, 0), (around.width - 1, around.height - 1)] { #expect(!isPink(pixel(around, x, y)), "outside \(x), \(y)") }
+            let png = try #require(ImageFile.png(inside, scale: s))
+            let name = try #require(ExportPrivacyTests.properties(png)["ProfileName"] as? String)
+            print("  profile of the display: \(c.screen.colorSpace?.localizedName ?? "none"); of the file: \(name)")
+            #expect(name == "Display P3" || name.hasPrefix("sRGB"))
+        }
+    }
+}

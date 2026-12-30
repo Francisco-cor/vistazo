@@ -239,6 +239,12 @@ swift test --filter realReaders
   account numbers, and some labeled passwords and API keys. It covers entire matching lines with
   opaque boxes. OCR can miss or misread text, and unrelated numbers may match. Review every image,
   especially after changing the crop. Add filled rectangles manually where needed.
+- Drawings and black boxes are separate objects only while the editor is open. What you copy, save,
+  share or send is a new flat image: the pixels under a black box are not in it, and the box cannot be
+  removed. The original capture is not saved.
+- Exported images carry no date, device, place or author. They contain the pixels, their size and
+  density, and a standard color space (sRGB or Display P3) instead of the profile of your display, which
+  names its model. The file name includes the date and time.
 - Blurred or pixelated text can sometimes be reconstructed. To hide a password or an account number,
   cover it with a filled rectangle.
 
@@ -250,6 +256,24 @@ VISTAZO_BENCHMARK=1 swift test --filter PerformanceTests    # synthetic history,
 swift run Vistazo --demo picture.png                       # the editor over a picture, no permission needed
 VISTAZO_SNAPSHOTS=/some/folder swift test --filter snapshots  # pictures of every window
 ```
+
+`scripts/release.sh` signs and notarizes a version for other Macs, and writes its Homebrew cask. It needs a
+Developer ID certificate.
+
+### How a capture is made
+
+- Vistazo uses ScreenCaptureKit (`SCScreenshotManager`), because macOS 15 no longer offers
+  `CGWindowListCreateImage` and `CGDisplayCreateImage` to new builds. Core Graphics is still used for the list of window frames.
+- Every display is captured on its own, at its own density (`pointPixelScale`), before the editor
+  covers it. There is one editor per display, so an area belongs to one display and never mixes
+  Retina and non-Retina pixels.
+- Areas are kept in points from the top left corner of their display, and are rounded to whole pixels only
+  when exporting.
+- Clicking a window selects its frame, without its shadow. It is a crop of the screen, so rounded
+  corners show what is behind, and so does anything on top of the window.
+- To check it with your displays, from a terminal allowed to record the screen:
+  `VISTAZO_DISPLAYS=1 swift test --filter DisplayTests`. It shows a small square on each one and
+  compares its edges, pixel by pixel.
 
 ## En español
 
