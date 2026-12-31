@@ -159,13 +159,15 @@ If you try one, please [say how it went](https://github.com/Francisco-cor/vistaz
 Before a download, the list says whether the model fits in your Mac. It compares two numbers:
 
 - **What the model needs**, an estimate: its files plus a tenth, and 1 GB for the conversation and the
-  buffers. That is up to 15% over the peaks measured above.
+  buffers. That is up to 15% over the peaks measured above. Reasoning and added pictures need more.
 - **What the GPU can use**, which Metal tells for each Mac: 5.3 of the 8 GB of that M1. The tables assume
   two thirds of the memory, or three quarters from 36 GB on, as with macOS 15. Later versions can allow more.
 
 A model fits if it leaves the GPU 1.4 GB free and takes at most three fifths of the memory. Over that it
 is tight: close other apps. Over the limit of the GPU, the GGUF ones run on the processor, very slowly,
 and one that needs more than all the memory cannot be downloaded.
+
+In a long conversation, the oldest messages are left out when they no longer fit, and the answer says so.
 
 llama.cpp is not part of the app: Vistazo downloads it from its official releases (17 MB) with the first
 GGUF model, checks its SHA-256, and deletes it with the last one.

@@ -310,7 +310,7 @@ struct LocalSection: View {
             if let error = local.error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
         } header: { Text("On this Mac") } footer: {
             VStack(alignment: .leading) {
-                SettingFooter("The capture and the question do not leave this Mac. The model is loaded when you ask and leaves the memory when it finishes.")
+                SettingFooter("The capture and the question do not leave this Mac. The model is loaded when you ask and leaves the memory when it finishes. If you turn on the web search, the question goes to Brave, but not the capture.")
                 SettingFooter("They come from Hugging Face, and new versions of Vistazo add more. Small models make more mistakes than the ones from the providers.")
             }
         }

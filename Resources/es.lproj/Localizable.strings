@@ -138,7 +138,7 @@
 "Manage models…" = "Gestionar modelos…";
 "%@ is ready" = "%@ está listo";
 "%@ could not be downloaded" = "No se pudo descargar %@";
-"The capture and the question do not leave this Mac. The model is loaded when you ask and leaves the memory when it finishes." = "La captura y la pregunta no salen de este Mac. El modelo se carga al preguntar y libera la memoria al terminar.";
+"The capture and the question do not leave this Mac. The model is loaded when you ask and leaves the memory when it finishes. If you turn on the web search, the question goes to Brave, but not the capture." = "La captura y la pregunta no salen de este Mac. El modelo se carga al preguntar y libera la memoria al terminar. Si activas la búsqueda web, la pregunta va a Brave, pero la captura no.";
 "Models" = "Modelos";
 "Download" = "Descargar";
 "Delete" = "Eliminar";
@@ -148,6 +148,8 @@
 "The model could not start. Try again. If it goes on, delete it in Settings and download it again." = "El modelo no pudo empezar. Inténtalo de nuevo. Si sigue igual, elimínalo en Ajustes y vuelve a descargarlo.";
 "The model stopped before finishing. Try again." = "El modelo se detuvo antes de terminar. Inténtalo de nuevo.";
 "The model ran out of memory. Close other apps or choose a smaller one." = "El modelo se quedó sin memoria. Cierra otras apps o elige uno más pequeño.";
+"The engine for the model was downloaded but could not be unpacked. Check the free space on the disk and try again." = "El motor del modelo se descargó, pero no se pudo descomprimir. Comprueba el espacio libre del disco e inténtalo de nuevo.";
+"There is not enough space on the disk: %@ needed and %@ free." = "No hay espacio suficiente en el disco: hacen falta %1$@ y hay %2$@ libres.";
 "The oldest messages did not fit and the model did not see them." = "Los mensajes más antiguos no cabían y el modelo no los vio.";
 "A downloaded file is damaged. Try again." = "Un archivo descargado está dañado. Inténtalo de nuevo.";
 "%@ s to start · %lld tokens/s · %lld MB" = "%@ s en empezar · %lld tokens/s · %lld MB";
