@@ -35,6 +35,11 @@ extension Tool {
     }
 }
 
+extension InkColor {
+    /// In the order of `palette`.
+    static let names: [LocalizedStringKey] = ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Black", "White"]
+}
+
 /// Liquid Glass on macOS 26 and later, the classic HUD material on macOS 15.
 struct BarBackground: ViewModifier {
     func body(content: Content) -> some View {
@@ -138,7 +143,7 @@ private struct StyleRow: View {
     var body: some View {
         HStack(spacing: 8) {
             if tool.usesColor {
-                ForEach(InkColor.palette, id: \.self) { color in
+                ForEach(Array(zip(InkColor.palette, InkColor.names)), id: \.0) { color, name in
                     Button { model.style.color = color } label: {
                         Circle().fill(Color(cgColor: color.cgColor))
                             .overlay(Circle().strokeBorder(.white.opacity(0.5)))
@@ -147,7 +152,8 @@ private struct StyleRow: View {
                             .overlay(Circle().strokeBorder(.white, lineWidth: model.style.color == color ? 2 : 0))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Color")
+                    .accessibilityLabel(name)
+                    .accessibilityAddTraits(model.style.color == color ? .isSelected : [])
                 }
             }
             Slider(value: $model.style.width, in: 1...20).frame(width: 130).controlSize(.small)

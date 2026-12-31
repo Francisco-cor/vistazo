@@ -296,6 +296,57 @@ import Testing
         }
     }
 
+    /// What VoiceOver finds in a view.
+    private func elements(_ view: some View) async throws -> [(label: String, help: String, isSelected: Bool)] {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.isReleasedWhenClosed = false
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        var out: [(String, String, Bool)] = []
+        // Nobody makes them until something like VoiceOver asks.
+        let asks = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApp.accessibilitySetValue(true, forAttribute: asks)
+        defer { NSApp.accessibilitySetValue(false, forAttribute: asks) }
+        try await Task.sleep(for: .milliseconds(300))
+        func walk(_ item: Any, _ depth: Int) {
+            let item = item as AnyObject
+            func value(_ key: String) -> Any? { item.responds(to: Selector((key))) ? item.value(forKey: key) : nil }
+            if let label = value("accessibilityLabel") as? String {
+                out.append((label, value("accessibilityHelp") as? String ?? "", value("isAccessibilitySelected") as? Bool == true))
+            }
+            (value("accessibilityChildren") as? [Any])?.forEach { walk($0, depth + 1) }
+        }
+        if let view = window.contentView { walk(view, 0) }
+        return out
+    }
+
+    @Test func theColorsHaveNames() async throws {
+        model.tool = .pen
+        model.style.color = InkColor.palette[4]
+        let found = try await elements(ToolsBar(model: model))
+        #expect(found.contains { $0.label == "Red" && !$0.isSelected } && found.contains { $0.label == "White" })
+        #expect(found.contains { $0.label == "Blue" && $0.isSelected })
+    }
+
+    /// Extracting text while the translation is on show copies the translation.
+    @Test func extractingATranslationCopiesIt() async throws {
+        let board = NSPasteboard(name: .init("VistazoTests-\(UUID().uuidString)"))
+        defer { board.releaseGlobally(); Toast.hide() }
+        let capture = CaptureSession(captures: [model.capture], wholeScreen: false, settings: Self.settings(), onAsk: { _, _, _, _, _ in }, onSettings: {}, onEnd: {})
+        capture.board = board
+        let editor = try #require(NSApp.windows.compactMap { $0 as? OverlayPanel }.last { $0.isVisible }?.canvas.model)
+        editor.region = CGRect(x: 100, y: 100, width: 300, height: 200)
+        let line = CaptureTranslation.Line(text: "The window is open", frame: CGRect(x: 10, y: 10, width: 200, height: 24))
+        editor.toggleTranslation(to: "es", read: { _ in [line] }) { _, _, _ in AsyncThrowingStream { $0.yield((0, "La ventana está abierta")); $0.finish() } }
+        for _ in 0..<200 where editor.translationState == .working { try await Task.sleep(for: .milliseconds(10)) }
+        editor.perform(.extractText)
+        #expect(board.string(forType: .string) == "La ventana está abierta")
+        if let folder = ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] {
+            let notice = try #require(NSApp.windows.last { $0.isVisible && $0.level == .statusBar && $0 is NSPanel })
+            try await shoot(notice, URL(filePath: folder), "translation-copied")
+        }
+    }
+
     @Test func selectMoveAndResizeTheRegion() {
         drag(100, 100, 300, 250)
         #expect(model.region == CGRect(x: 100, y: 100, width: 200, height: 150))

@@ -13,7 +13,14 @@
 "Blur" = "Desenfocar";
 "Text" = "Texto";
 "Number" = "Número";
-"Color" = "Color";
+"Red" = "Rojo";
+"Orange" = "Naranja";
+"Yellow" = "Amarillo";
+"Green" = "Verde";
+"Blue" = "Azul";
+"Purple" = "Morado";
+"Black" = "Negro";
+"White" = "Blanco";
 "Size" = "Tamaño";
 "Fill" = "Relleno";
 "Accept" = "Aceptar";
@@ -50,13 +57,14 @@
 "The most careful, but takes from 3 seconds to almost a minute. %@." = "El más minucioso, pero tarda de 3 segundos a casi un minuto. %@.";
 "No text found" = "No se encontró texto";
 "Text copied" = "Texto copiado";
+"Translation copied" = "Traducción copiada";
 "The image could not be prepared." = "No se pudo preparar la imagen.";
 
 /* Chat */
 "Capture" = "Captura";
 "Thinking…" = "Pensando…";
 "Retry" = "Reintentar";
-"Connect a provider to keep asking." = "Añade una clave de API para seguir preguntando.";
+"Connect a provider to keep asking." = "Conecta un proveedor para seguir preguntando.";
 "What do you want to know?" = "¿Qué quieres saber?";
 "Write your question. Images are optional." = "Escribe tu pregunta. Las imágenes son opcionales.";
 "Write your question…" = "Escribe tu pregunta…";

@@ -296,7 +296,7 @@ final class CaptureSession {
             // What is on the screen, without reading it again.
             let text = model.shownTranslation.map(\.text).joined(separator: "\n"), count = board.changeCount
             finish()
-            if Output.copyRecognized(text, to: board, ifUnchanged: count, screen: screen) { Output.showCopied(text, on: screen) }
+            if Output.copyRecognized(text, to: board, ifUnchanged: count, screen: screen) { Output.showCopied(text, isTranslation: true, on: screen) }
         case .extractText: extractText(image, model: model, screen: screen)
         case .share: finish(); Output.share(image, scale: scale, screen: screen)
         case .openInPreview: finish(); Output.openInPreview(image, scale: scale, screen: screen)

@@ -79,8 +79,9 @@ enum Output {
         return true
     }
 
-    static func showCopied(_ text: String, on screen: NSScreen) {
-        Toast.show("Text copied", reading: .done, detail: text, on: screen)
+    static func showCopied(_ text: String, isTranslation: Bool = false, on screen: NSScreen) {
+        if isTranslation { Toast.show("Translation copied", reading: .done, detail: text, on: screen) }
+        else { Toast.show("Text copied", reading: .done, detail: text, on: screen) }
     }
 
     /// For the first time, when macOS may still be preparing its models, and for the slower readers.

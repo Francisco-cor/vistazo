@@ -617,5 +617,11 @@ extension NetworkTests {
             if spanish[key] == nil, spanish[key.replacingOccurrences(of: "%@", with: "%lld")] == nil { missing.insert(key) }
         }
     }
+    // These are not written inside a view.
+    #expect(InkColor.names.count == InkColor.palette.count)
+    for name in InkColor.names + Tool.allCases.map(\.title) {
+        guard let key = Mirror(reflecting: name).children.first(where: { $0.label == "key" })?.value as? String else { continue }
+        if spanish[key] == nil { missing.insert(key) }
+    }
     #expect(missing.isEmpty, "\(missing.sorted())")
 }
