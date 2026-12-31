@@ -108,12 +108,11 @@ final class Renderer {
     /// The color of the original capture at a point, in sRGB, whatever the profile of the display.
     func color(at p: CGPoint) -> InkColor? {
         let x = max(0, min(base.width - 1, Int(p.x * scale))), y = max(0, min(base.height - 1, Int(p.y * scale)))
-        var bytes = [UInt8](repeating: 0, count: 4)
         guard let dot = base.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)), let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let ctx = CGContext(data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+              let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        ctx.flush()
+        guard let bytes = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
         return InkColor(red: CGFloat(bytes[0]) / 255, green: CGFloat(bytes[1]) / 255, blue: CGFloat(bytes[2]) / 255)
     }
 
