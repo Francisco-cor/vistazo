@@ -19,6 +19,8 @@ final class LocalModels: ObservableObject {
     var readers: [LocalModel] { all.filter { LocalModel.readers.contains($0) } }
     let folder: URL
     var notifies = true
+    /// Bytes that can be used on the disk of the models; nil if macOS does not say.
+    var freeSpace: () -> Int64?
     private let settings: AppSettings
     private let session: URLSession
     private let engines: [LocalModel.Engine: LocalEngine]
@@ -32,6 +34,7 @@ final class LocalModels: ObservableObject {
         self.folder = folder
         self.session = session
         self.engines = engines
+        freeSpace = { Self.freeSpace(folder) }
         reload()
     }
 
@@ -68,6 +71,7 @@ final class LocalModels: ObservableObject {
         downloads[item.id] = Task {
             let partial = folder.appending(path: item.id + ".partial")
             do {
+                try checkSpace(item)
                 try await engines[item.engine]?.install()
                 try await fetch(item, into: partial)
                 try FileManager.default.moveItem(at: partial, to: folder.appending(path: item.id))
@@ -84,6 +88,22 @@ final class LocalModels: ObservableObject {
             reload()
             removeUnusedEngine()
         }
+    }
+
+    private func checkSpace(_ item: LocalModel) throws {
+        let engine = engines[item.engine].map { $0.isInstalled ? 0 : $0.bytes } ?? 0
+        // The other downloads have not taken all of theirs yet.
+        let others = all.filter { $0.id != item.id }.reduce(0.0) { $0 + Double($1.bytes) * (progress[$1.id].map { 1 - $0 } ?? 0) }
+        let needed = item.bytes + engine + Int64(others)
+        guard let free = freeSpace(), free < needed else { return }
+        throw AIError.noSpace(needed: needed, free: free)
+    }
+
+    /// With what macOS can empty by itself. The folder may not exist yet.
+    nonisolated private static func freeSpace(_ folder: URL) -> Int64? {
+        var place = folder
+        while !FileManager.default.fileExists(atPath: place.path), place.path != "/" { place.deleteLastPathComponent() }
+        return try? place.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
     }
 
     /// The download may end when the menu it began in is long gone.

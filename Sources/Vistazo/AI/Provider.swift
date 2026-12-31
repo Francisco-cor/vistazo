@@ -161,11 +161,15 @@ enum AIError: LocalizedError, Equatable {
     case interrupted, badResponse, missingKey(Provider), appReplaced, badImage
     /// The ChatGPT session ended, or the limit of the plan was reached.
     case signedOut, planLimit
-    case noLocalHelper, badDownload
+    case noLocalHelper, badDownload, notUnpacked
+    /// In bytes.
+    case noSpace(needed: Int64, free: Int64)
     /// A model on this Mac did not start, stopped in the middle of the answer, or gave signs of having no memory.
     case localNotStarted, localStopped, localNoMemory
     /// Brave did not answer.
     case search(status: Int, message: String), missingSearchKey
+
+    private static func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
 
     var errorDescription: String? {
         switch self {
@@ -188,6 +192,8 @@ enum AIError: LocalizedError, Equatable {
         case .localStopped: String(localized: "The model stopped before finishing. Try again.")
         case .localNoMemory: String(localized: "The model ran out of memory. Close other apps or choose a smaller one.")
         case .badDownload: String(localized: "A downloaded file is damaged. Try again.")
+        case .notUnpacked: String(localized: "The engine for the model was downloaded but could not be unpacked. Check the free space on the disk and try again.")
+        case .noSpace(let needed, let free): String(localized: "There is not enough space on the disk: \(Self.size(needed)) needed and \(Self.size(free)) free.")
         case .badImage: String(localized: "The image could not be prepared.")
         }
     }

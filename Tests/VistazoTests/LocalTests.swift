@@ -390,6 +390,37 @@ extension NetworkTests {
         }
     }
 
+    @Test func withoutSpaceNothingIsDownloaded() async throws {
+        FakeServer.reply = { _ in (500, "") }
+        let gguf = LocalModel(id: "m", name: "M", engine: .llama, bytes: 5_000_000_000, sources: [])
+        var engine = LocalEngine.llama
+        engine.root = folder.appending(path: "engines")
+        engine.session = FakeServer.client.session
+        let local = LocalModels(settings: settings, offered: [gguf], folder: folder, session: FakeServer.client.session, engines: [.llama: engine])
+        local.notifies = false
+        #expect(try #require(local.freeSpace()) > 0)
+        // Enough for the model, but not for the engine too.
+        for (free, fits) in [(5_010_000_000, false), (6_000_000_000, true)] as [(Int64, Bool)] {
+            local.freeSpace = { free }
+            local.download(gguf)
+            for _ in 0..<200 where local.progress["m"] != nil { try await Task.sleep(for: .milliseconds(20)) }
+            let expected = AIError.noSpace(needed: 5_000_000_000 + engine.bytes, free: free).localizedDescription
+            #expect((local.error == "M: " + expected) != fits)
+        }
+    }
+
+    /// The right file, but it is not an archive.
+    @Test func anEngineThatCannotBeUnpackedIsNotADamagedDownload() async throws {
+        FakeServer.reply = { _ in (200, "not a tar") }
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var engine = LocalEngine.llama
+        engine.root = folder
+        engine.session = FakeServer.client.session
+        await #expect(throws: AIError.badDownload) { try await engine.install() }
+        engine.sha256 = SHA256.hash(data: Data("not a tar".utf8)).map { String(format: "%02x", $0) }.joined()
+        await #expect(throws: AIError.notUnpacked) { try await engine.install() }
+    }
+
     @Test func aDamagedFileIsNotKept() async throws {
         let local = try await download(sha: "00")
         #expect(local.error != nil && local.installed.isEmpty)
