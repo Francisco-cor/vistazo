@@ -306,6 +306,9 @@ private struct MessageView: View {
                     .accessibilityLabel("Sources")
                 }
                 if let html = google?.suggestions { SearchSuggestions(html: html).frame(height: 56) }
+                if message.stats?.leftOut != nil {
+                    Text("The oldest messages did not fit and the model did not see them.").font(.caption).foregroundStyle(.secondary)
+                }
                 if let notice = message.notice { Label(title(notice), systemImage: "info.circle").foregroundStyle(.orange).font(.caption) }
                 HStack(spacing: 8) {
                     Text(message.model?.name ?? "")

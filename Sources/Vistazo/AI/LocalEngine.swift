@@ -6,6 +6,8 @@ struct LocalEngine {
     var name, version: String
     var url: URL
     var sha256: String
+    /// Room it needs on the disk while it is installed, with the archive.
+    var bytes: Int64
     /// What is used of it, inside its folder.
     var file: String
     /// The only files that are unpacked; nil takes them all.
@@ -17,13 +19,13 @@ struct LocalEngine {
     static let llama = LocalEngine(
         name: "llama", version: "b12977",
         url: URL(string: "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-macos-arm64.tar.gz")!,
-        sha256: "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9", file: "llama-server")
+        sha256: "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9", bytes: 70_000_000, file: "llama-server")
     /// Microsoft's ONNX Runtime, for PP-OCRv6. From 1.29 on, its builds for macOS send usage data to
     /// Microsoft; this one cannot, and `vistazo-ocr` also blocks the network.
     static let onnx = LocalEngine(
         name: "onnxruntime", version: "1.28.3",
         url: URL(string: "https://github.com/microsoft/onnxruntime/releases/download/v1.28.3/onnxruntime-osx-arm64-1.28.3.tgz")!,
-        sha256: "c436bd9f47dbce6f6311ccc21de97f829b3c862c09d24aa321958cb72f0a1d32", file: "lib/libonnxruntime.1.28.3.dylib",
+        sha256: "c436bd9f47dbce6f6311ccc21de97f829b3c862c09d24aa321958cb72f0a1d32", bytes: 100_000_000, file: "lib/libonnxruntime.1.28.3.dylib",
         members: ["*/lib/libonnxruntime.1.28.3.dylib", "*/LICENSE", "*/ThirdPartyNotices.txt"])
 
     static var isSupported: Bool {
@@ -54,7 +56,7 @@ struct LocalEngine {
         tar.executableURL = URL(filePath: "/usr/bin/tar")
         tar.arguments = ["-xzf", archive.path, "-C", partial.path, "--strip-components", "1"] + (members ?? [])
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
-            tar.terminationHandler = { $0.terminationStatus == 0 ? done.resume() : done.resume(throwing: AIError.badDownload) }
+            tar.terminationHandler = { $0.terminationStatus == 0 ? done.resume() : done.resume(throwing: AIError.notUnpacked) }
             do { try tar.run() } catch {
                 tar.terminationHandler = nil
                 done.resume(throwing: error)
@@ -67,7 +69,7 @@ struct LocalEngine {
         for old in (try? files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         where old.lastPathComponent.hasPrefix(name + "-") { try files.removeItem(at: old) }
         try files.moveItem(at: partial, to: folder)
-        guard isInstalled else { throw AIError.badDownload }
+        guard isInstalled else { throw AIError.notUnpacked }
     }
 
     func uninstall() {
