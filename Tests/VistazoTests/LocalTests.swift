@@ -40,11 +40,41 @@ import Testing
 
     @Test func failuresAreReported() async throws {
         func ask(_ r: LocalRunner) async throws { for try await _ in r.stream(model, messages: question, image: image) {} }
-        await #expect(throws: AIError.provider("no memory")) { try await ask(runner(#"cat >/dev/null; echo '{"error":"no memory"}'; exit 1"#)) }
-        await #expect(throws: AIError.localStopped) { try await ask(runner("cat >/dev/null; kill -9 $$")) }
+        // What the helper says is for developers; only the signs of having no memory matter.
+        await #expect(throws: AIError.localNoMemory) { try await ask(runner(#"cat >/dev/null; echo '{"error":"[malloc] Unable to allocate 9 bytes."}'; exit 1"#)) }
+        await #expect(throws: AIError.localNoMemory) { try await ask(runner("cat >/dev/null; kill -9 $$")) }
+        await #expect(throws: AIError.localNoMemory) { try await ask(runner("cat >/dev/null; echo 'Insufficient Memory' >&2; exit 1")) }
+        await #expect(throws: AIError.localNotStarted) { try await ask(runner(#"cat >/dev/null; echo '{"error":"keyNotFound(x)"}'; exit 1"#)) }
+        await #expect(throws: AIError.localStopped) { try await ask(runner(#"cat >/dev/null; echo '{"text":"a"}'; exit 1"#)) }
         // Ends without reading the question.
-        await #expect(throws: (any Error).self) { try await ask(runner("exit 1")) }
+        await #expect(throws: AIError.localNotStarted) { try await ask(runner("exit 1")) }
         await #expect(throws: AIError.noLocalHelper) { try await ask(LocalRunner(helper: URL(filePath: "/none"))) }
+    }
+
+    /// The first message is that of llama.cpp when another program took the port.
+    @Test(arguments: [("couldn't bind HTTP server socket", 2, AIError.localNotStarted), ("unknown model architecture", 1, .localNotStarted),
+                      ("ggml_metal: failed to allocate buffer", 1, .localNoMemory)])
+    func aServerThatDoesNotStart(message: String, starts: Int, expected: AIError) async throws {
+        let item = try #require(LocalModel.catalog.first { $0.engine == .llama })
+        var engine = LocalEngine.llama
+        engine.root = URL.temporaryDirectory.appending(path: "VistazoEngines-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: engine.root) }
+        try FileManager.default.createDirectory(at: engine.folder, withIntermediateDirectories: true)
+        // More than what fits in a pipe, which has to be read all the time.
+        let script = #"echo x >> "$0.starts"; head -c 200000 /dev/zero | tr '\0' 'a' >&2; echo "\#(message)" >&2; [ $(wc -l < "$0.starts") = 1 ] || echo again >&2; exit 1"#
+        try FileManager.default.moveItem(at: runner(script).helper, to: engine.main)
+        let r = LocalRunner(llama: engine)
+        await #expect(throws: (any Error).self) { for try await _ in r.stream(item.model, messages: question, image: image) {} }
+        let count = try String(contentsOfFile: engine.main.path + ".starts", encoding: .utf8).filter { $0 == "x" }.count
+        #expect(count == starts)
+        if starts == 1 {
+            await #expect(throws: expected) { for try await _ in r.stream(item.model, messages: question, image: image) {} }
+        }
+    }
+
+    @Test func bigModelsHaveMoreTimeToLoad() throws {
+        let small = try #require(LocalModel.catalog.first), big = try #require(LocalModel.catalog.first { $0.id == "Qwen3.8-27B-GGUF" })
+        #expect(LocalRunner.patience(small) < 140 && (290...300).contains(LocalRunner.patience(big)))
     }
 
     @Test func aBrokenLlamaServerIsReported() async throws {
@@ -54,7 +84,7 @@ import Testing
         try FileManager.default.createDirectory(at: engine.folder, withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: runner("exit 1").helper, to: engine.main)
         let r = LocalRunner(llama: engine)
-        await #expect(throws: AIError.localStopped) { for try await _ in r.stream(ministral.model, messages: question, image: image) {} }
+        await #expect(throws: AIError.localNotStarted) { for try await _ in r.stream(ministral.model, messages: question, image: image) {} }
     }
 
     /// Over the limit of the GPU, the server has to run without it.
@@ -67,7 +97,7 @@ import Testing
         try FileManager.default.moveItem(at: runner(#"echo "$@" > "$0.args"; exit 1"#).helper, to: engine.main)
         for (size, usesGPU) in [(32, false), (48, true)] {
             let r = LocalRunner(llama: engine, mac: .typical(size))
-            await #expect(throws: AIError.localStopped) { for try await _ in r.stream(item.model, messages: question, image: image) {} }
+            await #expect(throws: AIError.localNotStarted) { for try await _ in r.stream(item.model, messages: question, image: image) {} }
             let arguments = try String(contentsOfFile: engine.main.path + ".args", encoding: .utf8)
             #expect(arguments.contains("-ngl 99") == usesGPU && arguments.contains("--device none") != usesGPU)
             #expect(arguments.contains("-00001-of-00002.gguf --mmproj") && arguments.contains("mmproj-BF16.gguf -c"))

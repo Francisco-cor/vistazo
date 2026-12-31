@@ -145,7 +145,9 @@
 "Show in the menu" = "Mostrar en el menú";
 "They come from Hugging Face, and new versions of Vistazo add more. Small models make more mistakes than the ones from the providers." = "Vienen de Hugging Face y las próximas versiones de Vistazo añadirán más. Los modelos pequeños se equivocan más que los de los proveedores.";
 "This build of Vistazo cannot run models on the Mac. It needs Apple silicon and the MLX helper." = "Esta compilación de Vistazo no puede usar modelos en el Mac. Hace falta un chip de Apple y el programa auxiliar de MLX.";
-"The model stopped before finishing. The Mac may not have enough free memory." = "El modelo se detuvo antes de terminar. Puede que el Mac no tenga suficiente memoria libre.";
+"The model could not start. Try again. If it goes on, delete it in Settings and download it again." = "El modelo no pudo empezar. Inténtalo de nuevo. Si sigue igual, elimínalo en Ajustes y vuelve a descargarlo.";
+"The model stopped before finishing. Try again." = "El modelo se detuvo antes de terminar. Inténtalo de nuevo.";
+"The model ran out of memory. Close other apps or choose a smaller one." = "El modelo se quedó sin memoria. Cierra otras apps o elige uno más pequeño.";
 "A downloaded file is damaged. Try again." = "Un archivo descargado está dañado. Inténtalo de nuevo.";
 "%@ s to start · %lld tokens/s · %lld MB" = "%@ s en empezar · %lld tokens/s · %lld MB";
 "Time until the first word, writing speed and most memory used. The memory is already free." = "Tiempo hasta la primera palabra, velocidad de escritura y memoria máxima usada. La memoria ya está libre.";

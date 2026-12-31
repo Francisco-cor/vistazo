@@ -161,7 +161,9 @@ enum AIError: LocalizedError, Equatable {
     case interrupted, badResponse, missingKey(Provider), appReplaced, badImage
     /// The ChatGPT session ended, or the limit of the plan was reached.
     case signedOut, planLimit
-    case noLocalHelper, localStopped, badDownload
+    case noLocalHelper, badDownload
+    /// A model on this Mac did not start, stopped in the middle of the answer, or gave signs of having no memory.
+    case localNotStarted, localStopped, localNoMemory
     /// Brave did not answer.
     case search(status: Int, message: String), missingSearchKey
 
@@ -182,7 +184,9 @@ enum AIError: LocalizedError, Equatable {
         case .signedOut: String(localized: "Your ChatGPT session ended. Sign in again in Settings.")
         case .planLimit: String(localized: "You reached the usage limit of your ChatGPT plan, or the one you set for Vistazo.")
         case .noLocalHelper: String(localized: "This build of Vistazo cannot run models on the Mac. It needs Apple silicon and the MLX helper.")
-        case .localStopped: String(localized: "The model stopped before finishing. The Mac may not have enough free memory.")
+        case .localNotStarted: String(localized: "The model could not start. Try again. If it goes on, delete it in Settings and download it again.")
+        case .localStopped: String(localized: "The model stopped before finishing. Try again.")
+        case .localNoMemory: String(localized: "The model ran out of memory. Close other apps or choose a smaller one.")
         case .badDownload: String(localized: "A downloaded file is damaged. Try again.")
         case .badImage: String(localized: "The image could not be prepared.")
         }
