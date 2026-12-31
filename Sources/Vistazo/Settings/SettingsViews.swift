@@ -341,7 +341,7 @@ struct LocalSection: View {
     }
 
     private func memory(_ item: LocalModel) -> Text {
-        let mac = LocalMac.current, needed = LocalMac.gigabytes(item.needed), gpu = LocalMac.gigabytes(mac.gpu)
+        let mac = LocalMac.current, needed = LocalMac.gigabytes(item.needed()), gpu = LocalMac.gigabytes(mac.gpu)
         return switch mac.fit(item) {
         case .fits: Text("Needs about \(needed) of memory")
         case .tight: Text("Tight on this Mac: needs about \(needed) of its \(LocalMac.gigabytes(mac.memory))").foregroundStyle(.orange)

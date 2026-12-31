@@ -148,6 +148,7 @@
 "The model could not start. Try again. If it goes on, delete it in Settings and download it again." = "El modelo no pudo empezar. Inténtalo de nuevo. Si sigue igual, elimínalo en Ajustes y vuelve a descargarlo.";
 "The model stopped before finishing. Try again." = "El modelo se detuvo antes de terminar. Inténtalo de nuevo.";
 "The model ran out of memory. Close other apps or choose a smaller one." = "El modelo se quedó sin memoria. Cierra otras apps o elige uno más pequeño.";
+"The oldest messages did not fit and the model did not see them." = "Los mensajes más antiguos no cabían y el modelo no los vio.";
 "A downloaded file is damaged. Try again." = "Un archivo descargado está dañado. Inténtalo de nuevo.";
 "%@ s to start · %lld tokens/s · %lld MB" = "%@ s en empezar · %lld tokens/s · %lld MB";
 "Time until the first word, writing speed and most memory used. The memory is already free." = "Tiempo hasta la primera palabra, velocidad de escritura y memoria máxima usada. La memoria ya está libre.";

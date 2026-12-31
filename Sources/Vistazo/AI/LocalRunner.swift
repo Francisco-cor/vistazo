@@ -9,6 +9,8 @@ struct LocalStats: Codable, Equatable {
     var total: Double
     var tokensPerSecond: Double
     var memoryMB: Int
+    /// Messages from the beginning that did not fit.
+    var leftOut: Int?
 }
 
 /// Runs one question in a program of its own: Vistazo's helper for MLX, or llama.cpp's server for
@@ -63,9 +65,15 @@ struct LocalRunner {
                 do {
                     try Task.checkCancellation()
                     guard let local = (LocalModel.catalog + LocalModel.readers).first(where: { $0.id == model.model }), canRun(local) else { throw AIError.noLocalHelper }
+                    let kept = Self.recent(messages, image, added), leftOut = messages.count - kept.count
+                    func yield(_ event: WireFormat.Event) {
+                        guard case .stats(var s) = event, leftOut > 0 else { continuation.yield(event); return }
+                        s.leftOut = leftOut
+                        continuation.yield(.stats(s))
+                    }
                     switch local.engine {
-                    case .mlx: try await runMLX(local, messages, image, added, effort ?? .off) { continuation.yield($0) }
-                    case .llama: try await runLlama(local, messages, image, added, effort ?? .off) { continuation.yield($0) }
+                    case .mlx: try await runMLX(local, kept, image, added, effort ?? .off, yield)
+                    case .llama: try await runLlama(local, kept, image, added, effort ?? .off, yield)
                     case .onnx: throw AIError.noLocalHelper
                     }
                     continuation.finish()
@@ -74,6 +82,31 @@ struct LocalRunner {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    // MARK: Room
+
+    /// Each picture takes about 3,000 tokens; more room takes more memory, so only when needed.
+    private static let picture = 3072
+    /// Tokens of the answer, as in `WireFormat.local`.
+    private static let answer = 1024
+
+    /// Tokens for the conversation and the answer, without the reasoning. The capture is in the first 8,192.
+    static func context(_ messages: [ChatMessage], _ added: AddedImages) -> Int {
+        min(LocalModel.context + picture * messages.reduce(0) { $0 + (added[$1.id]?.count ?? 0) }, 20480)
+    }
+
+    /// The turns that fit, without the oldest ones. The newest question always stays, and the capture goes
+    /// with the first question there is. The size is a guess: from 3 to 4 letters for each token.
+    static func recent(_ messages: [ChatMessage], _ image: ImageAttachment?, _ added: AddedImages) -> [ChatMessage] {
+        var kept = messages
+        while let next = kept.indices.dropFirst().first(where: { kept[$0].role == .user }) {
+            let pictures = kept.reduce(image == nil ? 0 : 1) { $0 + (added[$1.id]?.count ?? 0) }
+            let text = kept.reduce(300) { $0 + $1.text.utf8.count / 3 + 8 }
+            if text + pictures * picture + answer <= context(kept, added) { break }
+            kept.removeFirst(next)
+        }
+        return kept
     }
 
     private func runMLX(_ model: LocalModel, _ messages: [ChatMessage], _ image: ImageAttachment?, _ added: AddedImages,
@@ -178,11 +211,10 @@ struct LocalRunner {
         guard files.count > 1, let vision = files.last else { throw AIError.badResponse }
         // Normally it came with the model, but a new version of Vistazo may use a new one.
         try await llama.install()
-        // Each picture takes about 3,000 tokens; more room takes more memory, so only when needed.
-        let context = min(8192 + 3072 * added.values.reduce(0) { $0 + $1.count }, 20480) + effort.localBudget
+        let context = Self.context(messages, added) + effort.localBudget
 
         // Over its limit Metal fails. Without the GPU, repacking would keep a second copy of the weights.
-        let place = model.needed > mac.gpu ? ["--device", "none", "--no-mmproj-offload", "--no-repack"] : ["-ngl", "99"]
+        let place = model.needed(context: context) > mac.gpu ? ["--device", "none", "--no-mmproj-offload", "--no-repack"] : ["-ngl", "99"]
         let arguments = [
             "-m", files[0].path, "--mmproj", vision.path, "-c", "\(context)", "-np", "1", "--cache-ram", "0",
             "--reasoning-budget", "\(effort.localBudget)", "--reasoning-budget-message", "\n\nI have thought enough. Now I will write only the final answer.\n",

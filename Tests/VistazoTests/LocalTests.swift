@@ -72,6 +72,36 @@ import Testing
         }
     }
 
+    @Test func theOldestTurnsAreLeftOut() async throws {
+        func turn(_ i: Int, _ size: Int) -> [ChatMessage] {
+            [ChatMessage(role: .user, text: "q\(i)"), ChatMessage(role: .assistant, text: String(repeating: "a", count: size))]
+        }
+        let newest = ChatMessage(role: .user, text: "new")
+        let short = turn(0, 100) + turn(1, 100) + [newest]
+        #expect(LocalRunner.recent(short, image, [:]) == short)
+        let long = turn(0, 6000) + turn(1, 6000) + turn(2, 6000) + [newest]
+        let kept = LocalRunner.recent(long, image, [:])
+        #expect(kept.first?.text == "q2" && kept.last == newest && kept.count == 3)
+        // The capture goes with the first question that is left, and without it there is more room.
+        #expect(WireFormat.pictures(kept, image, [:]).map(\.count) == [1, 0, 0])
+        #expect(LocalRunner.recent(long, nil, [:]).count > kept.count)
+        // A question that is too long by itself is still asked.
+        let huge = [ChatMessage(role: .user, text: String(repeating: "a", count: 90_000))]
+        #expect(LocalRunner.recent(long + turn(3, 10) + huge, image, [:]) == huge)
+        // A picture brings its own room, up to a limit.
+        let many = (0..<8).flatMap { turn($0, 10) } + [newest]
+        let pictures = Dictionary(uniqueKeysWithValues: many.filter { $0.role == .user }.map { ($0.id, [image]) })
+        let some = LocalRunner.recent(many, image, pictures)
+        #expect(some.last == newest && some.count < many.count && LocalRunner.context(some, pictures) <= 20480)
+
+        let r = try runner(#"cat >/dev/null; echo '{"text":"a"}'; echo '{"done":{"stop":"stop","generateSeconds":1,"tokens":1,"peakMemoryMB":1}}'"#)
+        for (messages, leftOut) in [(long, 4), (short, nil)] {
+            var stats: LocalStats?
+            for try await event in r.stream(model, messages: messages, image: image) { if case .stats(let s) = event { stats = s } }
+            #expect(stats?.leftOut == leftOut)
+        }
+    }
+
     @Test func bigModelsHaveMoreTimeToLoad() throws {
         let small = try #require(LocalModel.catalog.first), big = try #require(LocalModel.catalog.first { $0.id == "Qwen3.8-27B-GGUF" })
         #expect(LocalRunner.patience(small) < 140 && (290...300).contains(LocalRunner.patience(big)))
@@ -208,13 +238,13 @@ extension LocalRunnerTests {
         ("Ministral-3-3B-Instruct-2512-GGUF", 3500), ("Ternary-Bonsai-2-9B-gguf", 4000), ("Qwen3.5-4B-MLX-4bit", 3800),
     ])
     func theEstimateIsNearWhatWasMeasured(id: String, megabytes: Int64) throws {
-        let measured = Double(megabytes << 20), needed = Double(try model(id).needed)
+        let measured = Double(megabytes << 20), needed = Double(try model(id).needed())
         #expect(needed >= measured && needed < measured * 1.15, "\(id): \(needed / measured)")
     }
 
     /// What llama.cpp planned for the same weights with 16,384 tokens: github.com/ollama/ollama/issues/19757
     @Test func theEstimateIsNearWhatOthersReportForA27B() throws {
-        let reported = Double((17_304 + 1_161) << 20), needed = Double(try model("Qwen3.8-27B-GGUF").needed)
+        let reported = Double((17_304 + 1_161) << 20), needed = Double(try model("Qwen3.8-27B-GGUF").needed())
         #expect(needed >= reported && needed < reported * 1.15)
     }
 
@@ -257,6 +287,13 @@ extension LocalRunnerTests {
         #expect(LocalModel.readers.allSatisfy { LocalMac.typical(8).fit($0) == .fits })
         // Every one has a Mac where it fits.
         #expect(LocalModel.catalog.allSatisfy { LocalMac.typical($0.memory).fit($0) == .fits })
+    }
+
+    /// Reasoning and pictures need more room, and the estimate knows it. On 8 GB, the small one still goes on the GPU.
+    @Test func aLongerContextNeedsMore() throws {
+        let small = try model("Ministral-3-3B-Instruct-2512-GGUF"), big = try model("Ministral-3-14B-Instruct-2512-GGUF")
+        #expect(small.needed(context: 20480) <= LocalMac.typical(8).gpu)
+        #expect(big.needed(context: 20480) - big.needed() == 12288 * 163_840)
     }
 
     @Test func theLimitOfTheDeviceDecides() throws {

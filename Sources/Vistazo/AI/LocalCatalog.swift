@@ -26,10 +26,10 @@ struct LocalMac {
 
     func fit(_ m: LocalModel) -> Fit {
         // Other apps use the GPU too, and macOS and they need the rest of the memory.
-        if m.needed <= min(gpu - 1_500_000_000, memory / 5 * 3) { return .fits }
-        if m.needed <= gpu { return .tight }
+        if m.needed() <= min(gpu - 1_500_000_000, memory / 5 * 3) { return .fits }
+        if m.needed() <= gpu { return .tight }
         // Beyond the limit Metal fails. llama.cpp can do without the GPU; MLX cannot.
-        return m.engine == .llama && m.needed <= memory ? .withoutGPU : .no
+        return m.engine == .llama && m.needed() <= memory ? .withoutGPU : .no
     }
 }
 
@@ -63,6 +63,9 @@ struct LocalModel: Identifiable, Equatable {
     var sources: [Source]
     /// The part of `bytes` that llama.cpp leaves on the disk and reads as it needs it.
     var onDisk: Int64 = 0
+    /// Memory for each token of the conversation, from the header of the file: layers with full attention
+    /// × heads for keys × (length of the key + of the value) × 2 bytes.
+    var perToken: Int64 = 32_768
     /// Whether the `realModels` test, or a shorter one, was run with it.
     var isTested = true
     /// How much it can reason, from its chat template; empty when it does not.
@@ -70,9 +73,13 @@ struct LocalModel: Identifiable, Equatable {
 
     /// These are under "Get more".
     var isBig: Bool { bytes > 3_000_000_000 }
-    /// Memory it takes at work, with the vision part, 8,192 tokens and the buffers. An estimate: a little over
-    /// what the README measured with the small ones, and over what others report for a 27B.
-    var needed: Int64 { (bytes - onDisk) / 10 * 11 + 1_000_000_000 }
+    /// Tokens of a conversation with only the capture and no reasoning.
+    static let context = 8192
+    /// Memory it takes at work, with the vision part and the buffers. An estimate: a little over what the
+    /// README measured with the small ones, and over what others report for a 27B.
+    func needed(context: Int = context) -> Int64 {
+        (bytes - onDisk) / 10 * 11 + 1_000_000_000 + Int64(context - Self.context) * perToken
+    }
     /// The smallest Mac where it fits, in GB.
     var memory: Int { LocalMac.sizes.first { LocalMac.typical($0).fit(self) == .fits } ?? LocalMac.sizes.last! }
     var model: AIModel { AIModel(provider: .local, model: id, name: name) }
@@ -109,7 +116,7 @@ struct LocalModel: Identifiable, Equatable {
                   files: ["Ministral-3-3B-Instruct-2512-Q4_K_M.gguf"]),
             .init(repository: "ggml-org/Ministral-3-3B-Instruct-2512-GGUF", revision: "742ab8db17d5c8ee5dc8f5afb5acfc2da1c33b26",
                   files: ["mmproj-Ministral-3-3B-Instruct-2512-Q8_0.gguf"]),
-        ]),
+        ], perToken: 106_496),
         // In GGUF because its Hadamard blocks of 4096 make MLX stop on an M1.
         LocalModel(id: "Ternary-Bonsai-2-9B-gguf", name: "Ternary Bonsai 2 9B", engine: .llama, bytes: 3_180_000_000, sources: [
             .init(repository: "prism-ml/Ternary-Bonsai-2-9B-gguf", revision: "82265ccc78ddaac4700286a35e9badcc32376dd9",
@@ -127,7 +134,7 @@ struct LocalModel: Identifiable, Equatable {
                   files: ["Ministral-3-8B-Instruct-2512-Q4_K_M.gguf"]),
             .init(repository: "ggml-org/Ministral-3-8B-Instruct-2512-GGUF", revision: "711997ebd75d80288650bf86a91c80ac73a7e529",
                   files: ["mmproj-Ministral-3-8B-Instruct-2512-Q8_0.gguf"]),
-        ]),
+        ], perToken: 139_264),
         LocalModel(id: "Qwen3.5-9B-GGUF", name: "Qwen3.5 9B", engine: .llama, bytes: 6_600_000_000, sources: [
             .init(repository: "unsloth/Qwen3.5-9B-GGUF", revision: "3885219b6810b007914f3a7950a8d1b469d598a5",
                   files: ["Qwen3.5-9B-Q4_K_M.gguf", "mmproj-BF16.gguf"]),
@@ -137,7 +144,7 @@ struct LocalModel: Identifiable, Equatable {
         LocalModel(id: "Ternary-Bonsai-2.5-27B-gguf", name: "Ternary Bonsai 2.5 27B", engine: .llama, bytes: 8_302_000_000, sources: [
             .init(repository: "prism-ml/Ternary-Bonsai-2.5-27B-gguf", revision: "28a7093cc25bc151cc2b284c5570f12ce343fdcf",
                   files: ["Ternary-Bonsai-2.5-27B-Q2_0.gguf", "Ternary-Bonsai-2.5-27B-mmproj-Q8_0.gguf"]),
-        ], isTested: false, efforts: [.off, .medium, .xhigh]),
+        ], perToken: 65_536, isTested: false, efforts: [.off, .medium, .xhigh]),
         LocalModel(id: "gemma-4-12B-it-qat-q4_0-gguf", name: "Gemma 4 12B", engine: .llama, bytes: 7_151_000_000, sources: [
             .init(repository: "google/gemma-4-12B-it-qat-q4_0-gguf", revision: "29d097773436b69ff9feafd636ab4cf873786537",
                   files: ["gemma-4-12b-it-qat-q4_0.gguf", "mmproj-gemma-4-12b-it-qat-q4_0.gguf"]),
@@ -145,7 +152,7 @@ struct LocalModel: Identifiable, Equatable {
         LocalModel(id: "Ministral-3-14B-Instruct-2512-GGUF", name: "Ministral 3 14B", engine: .llama, bytes: 9_119_000_000, sources: [
             .init(repository: "mistralai/Ministral-3-14B-Instruct-2512-GGUF", revision: "74fac473c43357d7fb2671713608183cc72496d0",
                   files: ["Ministral-3-14B-Instruct-2512-Q4_K_M.gguf", "Ministral-3-14B-Instruct-2512-BF16-mmproj.gguf"]),
-        ], isTested: false),
+        ], perToken: 163_840, isTested: false),
         LocalModel(id: "gemma-4-26B-A4B-it-qat-q4_0-gguf", name: "Gemma 4 26B A4B", engine: .llama, bytes: 15_634_000_000, sources: [
             .init(repository: "google/gemma-4-26B-A4B-it-qat-q4_0-gguf", revision: "d1c082be9cf3c8a514acf63b8761f4b41935842e",
                   files: ["gemma-4-26B_q4_0-it.gguf", "gemma-4-26B-it-mmproj.gguf"]),
@@ -157,11 +164,11 @@ struct LocalModel: Identifiable, Equatable {
         LocalModel(id: "Qwen3.8-27B-GGUF", name: "Qwen3.8 27B", engine: .llama, bytes: 17_495_000_000, sources: [
             .init(repository: "unsloth/Qwen3.8-27B-GGUF", revision: "4af51b3542f775b0a8e4b310bfb3f17e01c306c9",
                   files: ["Qwen3.8-27B-UD-Q4_K_M.gguf", "mmproj-BF16.gguf"]),
-        ], isTested: false, efforts: [.off, .low, .medium, .xhigh]),
+        ], perToken: 65_536, isTested: false, efforts: [.off, .low, .medium, .xhigh]),
         LocalModel(id: "gemma-4-31B-it-qat-q4_0-gguf", name: "Gemma 4 31B", engine: .llama, bytes: 18_852_000_000, sources: [
             .init(repository: "google/gemma-4-31B-it-qat-q4_0-gguf", revision: "59dde24573e7e61570dba08b18a2e1fe246955ed",
                   files: ["gemma-4-31B_q4_0-it.gguf", "gemma-4-31B-it-mmproj.gguf"]),
-        ], isTested: false, efforts: [.off, .on]),
+        ], perToken: 81_920, isTested: false, efforts: [.off, .on]),
         // The second file is a table of word groups, which stays on the disk.
         LocalModel(id: "Qwen4-35B-A3B-GGUF", name: "Qwen4 35B A3B", engine: .llama, bytes: 36_087_000_000, sources: [
             .init(repository: "unsloth/Qwen4-35B-A3B-GGUF", revision: "e1bd2361e113c6445bcacb4f1f9c8b99e46a2dda",
