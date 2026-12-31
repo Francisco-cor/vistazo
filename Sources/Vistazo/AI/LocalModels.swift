@@ -152,8 +152,8 @@ final class LocalModels: ObservableObject {
             let (temporary, response) = try await session.download(from: url, delegate: watcher)
             try Self.check(response)
             let place = inner.isEmpty ? partial : partial.appending(path: inner)
-            try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
             let target = place.appending(path: file.rfilename)
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.moveItem(at: temporary, to: target)
             if let expected = file.lfs?.sha256 {
                 guard try await Self.sha256(target) == expected else { throw AIError.badDownload }

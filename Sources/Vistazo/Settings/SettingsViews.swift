@@ -298,7 +298,7 @@ struct LocalSection: View {
                 }
                 .buttonStyle(.plain)
                 if showsMore {
-                    ForEach([8, 16, 32], id: \.self) { memory in
+                    ForEach(LocalMac.sizes, id: \.self) { memory in
                         let group = more.filter { $0.memory == memory }
                         if !group.isEmpty {
                             Text("For Macs with \(memory) GB").font(.caption.bold()).foregroundStyle(.secondary)
@@ -330,20 +330,23 @@ struct LocalSection: View {
                 )).labelsHidden().toggleStyle(.switch).controlSize(.mini)
                 Button("Delete", systemImage: "trash", role: .destructive) { local.delete(item) }.labelStyle(.iconOnly)
             } else {
-                Button("Download") { local.download(item) }.disabled(item.isImpossible)
+                Button("Download") { local.download(item) }.disabled(LocalMac.current.fit(item) == .no)
             }
         } label: {
             Link(item.name, destination: item.page)
             let about = Text(verbatim: "\(item.size) · \(item.engine.name)")
-            if item.isImpossible {
-                about + Text(verbatim: " · ") + Text("Does not fit in this Mac")
-            } else if item.isTooBig {
-                about + Text(verbatim: " · ") + Text("Slow on this Mac").foregroundStyle(.orange)
-            } else if !item.isTested {
-                about + Text(verbatim: " · ") + Text("Not tested yet")
-            } else {
-                about
-            }
+            if item.isTested { about } else { about + Text(verbatim: " · ") + Text("Not tested yet") }
+            memory(item)
+        }
+    }
+
+    private func memory(_ item: LocalModel) -> Text {
+        let mac = LocalMac.current, needed = LocalMac.gigabytes(item.needed), gpu = LocalMac.gigabytes(mac.gpu)
+        return switch mac.fit(item) {
+        case .fits: Text("Needs about \(needed) of memory")
+        case .tight: Text("Tight on this Mac: needs about \(needed) of its \(LocalMac.gigabytes(mac.memory))").foregroundStyle(.orange)
+        case .withoutGPU: Text("Very slow on this Mac: needs about \(needed) and the GPU can use \(gpu)").foregroundStyle(.orange)
+        case .no: Text("Does not fit in this Mac: needs about \(needed) and the GPU can use \(gpu)")
         }
     }
 }

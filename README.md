@@ -131,28 +131,41 @@ Under **Get more** there are bigger ones, all of them with Apache 2.0:
 
 | Model | Download | For Macs with | How it was tested |
 | --- | --- | --- | --- |
-| Ternary Bonsai 2 9B (GGUF) | 3.2 GB | 8 GB | On the M1: 17 to 19 s to the first word, 15 tokens/s, 4 GB |
-| Qwen3.5 4B | 3.1 GB | 16 GB | On the M1: 36 to 47 s to the first word, 3.8 GB |
+| Ternary Bonsai 2 9B (GGUF) | 3.2 GB | 16 GB; tight with 8 | On the M1: 17 to 19 s to the first word, 15 tokens/s, 4 GB |
+| Qwen3.5 4B | 3.1 GB | 16 GB; tight with 8 | On the M1: 36 to 47 s to the first word, 3.8 GB |
 | Gemma 4 E4B (GGUF) | 5.2 GB | 16 GB | Without the GPU |
 | Ministral 3 8B (GGUF) | 5.7 GB | 16 GB | Without the GPU, one small picture |
 | Qwen3.5 9B (GGUF) | 6.6 GB | 16 GB | Without the GPU, one small picture |
 
-All of them read the text of the picture. The last three do not fit in the memory of that M1, so their
-speed on a Mac with 16 GB has not been measured.
+All of them read the text of the picture. The last three do not fit in what the GPU of that M1 can use,
+so their speed on a Mac with 16 GB has not been measured.
 
 These have not been run yet, and the list says so. Their files name an architecture and a vision part
 that this version of llama.cpp supports:
 
-| Model | Download | For Macs with |
-| --- | --- | --- |
-| Ternary Bonsai 2.5 27B (GGUF) | 8.3 GB | 16 GB |
-| Gemma 4 12B (GGUF) | 7.2 GB | 16 GB |
-| Ministral 3 14B (GGUF) | 9.1 GB | 16 GB |
-| Gemma 4 26B A4B (GGUF) | 15.6 GB | 32 GB |
-| Inkling 2 Mini (GGUF) | 17.3 GB | 32 GB |
-| Qwen3.8 27B (GGUF) | 17.5 GB | 32 GB |
+| Model | Download | Memory, estimated | For Macs with |
+| --- | --- | --- | --- |
+| Gemma 4 12B (GGUF) | 7.2 GB | 8.3 GB | 16 GB |
+| Ternary Bonsai 2.5 27B (GGUF) | 8.3 GB | 9.4 GB | 24 GB; tight with 16 |
+| Ministral 3 14B (GGUF) | 9.1 GB | 10.3 GB | 24 GB; tight with 16 |
+| Gemma 4 26B A4B (GGUF) | 15.6 GB | 16.9 GB | 32 GB |
+| Inkling 2 Mini (GGUF) | 17.3 GB | 18.6 GB | 32 GB |
+| Qwen3.8 27B (GGUF) | 17.5 GB | 18.9 GB | 32 GB |
+| Gemma 4 31B (GGUF) | 18.9 GB | 20.2 GB | 36 GB; tight with 32 |
+| Qwen4 35B A3B (GGUF) | 36.1 GB, of which 11.5 stay on the disk | 26.1 GB | 48 GB; tight with 36 |
 
 If you try one, please [say how it went](https://github.com/Francisco-cor/vistazo/issues).
+
+Before a download, the list says whether the model fits in your Mac. It compares two numbers:
+
+- **What the model needs**, an estimate: its files plus a tenth, and 1 GB for the conversation and the
+  buffers. That is up to 15% over the peaks measured above.
+- **What the GPU can use**, which Metal tells for each Mac: 5.3 of the 8 GB of that M1. The tables assume
+  two thirds of the memory, or three quarters from 36 GB on, as with macOS 15. Later versions can allow more.
+
+A model fits if it leaves the GPU 1.4 GB free and takes at most three fifths of the memory. Over that it
+is tight: close other apps. Over the limit of the GPU, the GGUF ones run on the processor, very slowly,
+and one that needs more than all the memory cannot be downloaded.
 
 llama.cpp is not part of the app: Vistazo downloads it from its official releases (17 MB) with the first
 GGUF model, checks its SHA-256, and deletes it with the last one.

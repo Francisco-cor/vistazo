@@ -20,6 +20,7 @@ struct LocalRunner {
     var onnx = LocalEngine.onnx
     /// Reads text with PP-OCRv6.
     var reader = Bundle.main.bundleURL.appending(path: "Contents/Helpers/vistazo-ocr")
+    var mac = LocalMac.current
 
     func canRun(_ m: LocalModel) -> Bool {
         switch m.engine {
@@ -172,20 +173,22 @@ struct LocalRunner {
                           _ effort: Effort, _ yield: (WireFormat.Event) -> Void) async throws {
         let start = Date.now
         let files = model.sources.flatMap { $0.files ?? [] }.map { folder.appending(path: model.id).appending(path: $0) }
-        guard files.count == 2 else { throw AIError.badResponse }
+        guard files.count > 1, let vision = files.last else { throw AIError.badResponse }
         // Normally it came with the model, but a new version of Vistazo may use a new one.
         try await llama.install()
         let port = try Self.freePort(), key = UUID().uuidString
         // Each picture takes about 3,000 tokens; more room takes more memory, so only when needed.
         let context = min(8192 + 3072 * added.values.reduce(0) { $0 + $1.count }, 20480) + effort.localBudget
 
+        // Over its limit Metal fails. Without the GPU, repacking would keep a second copy of the weights.
+        let place = model.needed > mac.gpu ? ["--device", "none", "--no-mmproj-offload", "--no-repack"] : ["-ngl", "99"]
         let process = Process()
         process.executableURL = llama.main
         process.arguments = [
-            "-m", files[0].path, "--mmproj", files[1].path, "-ngl", "99", "-c", "\(context)", "-np", "1", "--cache-ram", "0",
+            "-m", files[0].path, "--mmproj", vision.path, "-c", "\(context)", "-np", "1", "--cache-ram", "0",
             "--reasoning-budget", "\(effort.localBudget)", "--reasoning-budget-message", "\n\nI have thought enough. Now I will write only the final answer.\n",
             "--no-webui", "--offline", "--host", "127.0.0.1", "--port", "\(port)",
-        ]
+        ] + place
         // Other programs on the Mac cannot use the server without the key, nor see it in the arguments.
         process.environment = ["LLAMA_API_KEY": key, "HOME": NSHomeDirectory(), "TMPDIR": NSTemporaryDirectory()]
         process.standardInput = FileHandle.nullDevice

@@ -57,6 +57,23 @@ import Testing
         await #expect(throws: AIError.localStopped) { for try await _ in r.stream(ministral.model, messages: question, image: image) {} }
     }
 
+    /// Over the limit of the GPU, the server has to run without it.
+    @Test func bigModelsRunWithoutTheGPU() async throws {
+        let item = try #require(LocalModel.catalog.first { $0.sources.flatMap { $0.files ?? [] }.count == 3 })
+        var engine = LocalEngine.llama
+        engine.root = URL.temporaryDirectory.appending(path: "VistazoEngines-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: engine.root) }
+        try FileManager.default.createDirectory(at: engine.folder, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: runner(#"echo "$@" > "$0.args"; exit 1"#).helper, to: engine.main)
+        for (size, usesGPU) in [(32, false), (48, true)] {
+            let r = LocalRunner(llama: engine, mac: .typical(size))
+            await #expect(throws: AIError.localStopped) { for try await _ in r.stream(item.model, messages: question, image: image) {} }
+            let arguments = try String(contentsOfFile: engine.main.path + ".args", encoding: .utf8)
+            #expect(arguments.contains("-ngl 99") == usesGPU && arguments.contains("--device none") != usesGPU)
+            #expect(arguments.contains("-00001-of-00002.gguf --mmproj") && arguments.contains("mmproj-BF16.gguf -c"))
+        }
+    }
+
     @Test func llamaServerAnswersAreRead() throws {
         let line = #"data: {"choices":[{"delta":{},"finish_reason":"stop"}],"timings":{"predicted_per_second":23.5}}"#
         #expect(try WireFormat.events(.local, line: line) == [.end(nil)])
@@ -69,7 +86,7 @@ import Testing
         for m in LocalModel.catalog {
             #expect(m.sources.allSatisfy { $0.revision.count == 40 }, "\(m.name) needs an exact revision")
             let files = m.sources.flatMap { $0.files ?? [] }
-            #expect(m.engine == .mlx ? files.isEmpty : files.count == 2 && files[1].contains("mmproj"), "\(m.name)")
+            #expect(m.engine == .mlx ? files.isEmpty : files.count > 1 && files.last!.contains("mmproj"), "\(m.name)")
         }
     }
 
@@ -152,13 +169,78 @@ extension LocalRunnerTests {
     }
 }
 
-@Test func theFirstModelsFitInASmallMac() {
-    #expect(LocalModel.catalog.filter { !$0.isBig }.allSatisfy { $0.memory == 8 })
-    // macOS leaves the GPU about two thirds of the memory, and the pictures need some too.
-    #expect(LocalModel.catalog.allSatisfy { $0.bytes < Int64($0.memory) * 600_000_000 })
-    #expect(LocalModel.catalog.allSatisfy { [8, 16, 32].contains($0.memory) })
-    #expect(Set(LocalModel.catalog.map(\.id)).count == LocalModel.catalog.count)
-    #expect(LocalModel.catalog.filter { $0.engine == .llama }.allSatisfy { $0.sources.flatMap { $0.files ?? [] }.count == 2 })
+@Suite struct LocalMemoryTests {
+    private func model(_ id: String) throws -> LocalModel { try #require(LocalModel.catalog.first { $0.id == id }) }
+
+    /// Peaks of the README, on an M1 with 8 GB. They come from bytes divided by 2^20.
+    @Test(arguments: [
+        ("LFM3-VL-2B-MLX-4bit", 2500), ("Ternary-Bonsai-2-2B-mlx-2bit", 2200), ("Ternary-Bonsai-2-4B-mlx-2bit", 2900),
+        ("Ministral-3-3B-Instruct-2512-GGUF", 3500), ("Ternary-Bonsai-2-9B-gguf", 4000), ("Qwen3.5-4B-MLX-4bit", 3800),
+    ])
+    func theEstimateIsNearWhatWasMeasured(id: String, megabytes: Int64) throws {
+        let measured = Double(megabytes << 20), needed = Double(try model(id).needed)
+        #expect(needed >= measured && needed < measured * 1.15, "\(id): \(needed / measured)")
+    }
+
+    /// What llama.cpp planned for the same weights with 16,384 tokens: github.com/ollama/ollama/issues/19757
+    @Test func theEstimateIsNearWhatOthersReportForA27B() throws {
+        let reported = Double((17_304 + 1_161) << 20), needed = Double(try model("Qwen3.8-27B-GGUF").needed)
+        #expect(needed >= reported && needed < reported * 1.15)
+    }
+
+    /// What Metal says on an M1 with 8 GB, and what llama.cpp prints on others with macOS 15.
+    @Test(arguments: [(8, 5727), (16, 11453), (24, 17180), (32, 22907), (36, 28991), (48, 38655), (64, 51540)])
+    func typicalLimits(size: Int, megabytes: Int64) {
+        #expect(LocalMac.typical(size).gpu / 1_000_000 - megabytes <= 0)
+        #expect(megabytes - LocalMac.typical(size).gpu / 1_000_000 <= 1)
+    }
+
+    /// Of each model, in the order of `LocalMac.sizes`: fits, tight, without the GPU, no.
+    @Test(arguments: [
+        ("LFM3-VL-2B-MLX-4bit", "fffffff"), ("Ternary-Bonsai-2-2B-mlx-2bit", "fffffff"),
+        ("Ternary-Bonsai-2-4B-mlx-2bit", "fffffff"), ("Ministral-3-3B-Instruct-2512-GGUF", "fffffff"),
+        ("Ternary-Bonsai-2-9B-gguf", "tffffff"), ("Qwen3.5-4B-MLX-4bit", "tffffff"),
+        ("gemma-4-E4B-it-GGUF", "wffffff"), ("Ministral-3-8B-Instruct-2512-GGUF", "wffffff"),
+        ("Qwen3.5-9B-GGUF", "wffffff"), ("gemma-4-12B-it-qat-q4_0-gguf", "nffffff"),
+        ("Ternary-Bonsai-2.5-27B-gguf", "ntfffff"), ("Ministral-3-14B-Instruct-2512-GGUF", "ntfffff"),
+        ("gemma-4-26B-A4B-it-qat-q4_0-gguf", "nnwffff"), ("Inkling-2-Mini-GGUF", "nnwffff"),
+        ("Qwen3.8-27B-GGUF", "nnwffff"), ("gemma-4-31B-it-qat-q4_0-gguf", "nnwtfff"),
+        ("Qwen4-35B-A3B-GGUF", "nnnwtff"),
+    ])
+    func everyModelOnEveryMac(id: String, expected: String) throws {
+        let item = try model(id)
+        var found = ""
+        for size in LocalMac.sizes {
+            switch LocalMac.typical(size).fit(item) {
+            case .fits: found += "f"
+            case .tight: found += "t"
+            case .withoutGPU: found += "w"
+            case .no: found += "n"
+            }
+        }
+        #expect(found == expected)
+        #expect(expected.firstIndex(of: "f").map { LocalMac.sizes[expected.distance(from: expected.startIndex, to: $0)] } == item.memory)
+    }
+
+    @Test func theFirstModelsFitInASmallMac() {
+        #expect(LocalModel.catalog.filter { !$0.isBig }.allSatisfy { $0.memory == 8 })
+        #expect(LocalModel.readers.allSatisfy { LocalMac.typical(8).fit($0) == .fits })
+        // Every one has a Mac where it fits.
+        #expect(LocalModel.catalog.allSatisfy { LocalMac.typical($0.memory).fit($0) == .fits })
+    }
+
+    @Test func theLimitOfTheDeviceDecides() throws {
+        let big = try model("Ternary-Bonsai-2.5-27B-gguf"), small = try model("LFM3-VL-2B-MLX-4bit")
+        var mac = LocalMac.typical(16)
+        #expect(mac.fit(big) == .tight)
+        // Newer versions of macOS, or `iogpu.wired_limit_mb`.
+        mac.gpu = 12_713_000_000
+        #expect(mac.fit(big) == .fits)
+        // Without Metal only llama.cpp works.
+        mac.gpu = 0
+        #expect(mac.fit(big) == .withoutGPU && mac.fit(small) == .no)
+        #expect(LocalMac.current.memory > 0)
+    }
 }
 
 extension NetworkTests {
@@ -219,10 +301,10 @@ extension NetworkTests {
         tar.waitUntilExit()
         let archive = try String(contentsOf: work.appending(path: "a.tar"), encoding: .utf8)
         let sha = SHA256.hash(data: Data(archive.utf8)).map { String(format: "%02x", $0) }.joined()
-        let gguf = LocalModel(id: "m", name: "M", engine: .llama, bytes: 2, sources: [.init(repository: "a/b", revision: "r", files: ["m.gguf"])])
+        let gguf = LocalModel(id: "m", name: "M", engine: .llama, bytes: 2, sources: [.init(repository: "a/b", revision: "r", files: ["Q4/m.gguf"])])
         FakeServer.reply = { r in
             if r.url!.host() == "github.com" { return (200, archive) }
-            return (200, r.url!.path.hasPrefix("/api/") ? #"{"siblings":[{"rfilename":"m.gguf","size":2},{"rfilename":"other.gguf","size":2}]}"# : "ok")
+            return (200, r.url!.path.hasPrefix("/api/") ? #"{"siblings":[{"rfilename":"Q4/m.gguf","size":2},{"rfilename":"other.gguf","size":2}]}"# : "ok")
         }
         for (hash, works) in [("00", false), (sha, true)] {
             var engine = LocalEngine.llama
@@ -235,7 +317,7 @@ extension NetworkTests {
             for _ in 0..<200 where local.progress["m"] != nil { try await Task.sleep(for: .milliseconds(20)) }
             #expect(engine.isInstalled == works && local.installed.isEmpty != works && (local.error == nil) == works)
             guard works else { continue }
-            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "models/m").path) == ["m.gguf"])
+            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "models/m/Q4").path) == ["m.gguf"])
             local.delete(gguf)
             #expect(!engine.isInstalled)
         }

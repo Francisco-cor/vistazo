@@ -125,8 +125,10 @@
 "Get more" = "Obtener más";
 "Bigger models, for Macs with more memory" = "Modelos más grandes, para Macs con más memoria";
 "For Macs with %lld GB" = "Para Macs con %lld GB";
-"Slow on this Mac" = "Lento en este Mac";
-"Does not fit in this Mac" = "No cabe en este Mac";
+"Needs about %@ of memory" = "Necesita unos %@ de memoria";
+"Tight on this Mac: needs about %@ of its %@" = "Justo en este Mac: necesita unos %1$@ de sus %2$@";
+"Very slow on this Mac: needs about %@ and the GPU can use %@" = "Muy lento en este Mac: necesita unos %1$@ y la GPU puede usar %2$@";
+"Does not fit in this Mac: needs about %@ and the GPU can use %@" = "No cabe en este Mac: necesita unos %1$@ y la GPU puede usar %2$@";
 "Not tested yet" = "Aún sin probar";
 "On this Mac" = "En este Mac";
 "Download a local model" = "Descargar un modelo local";
