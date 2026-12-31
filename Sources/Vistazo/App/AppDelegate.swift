@@ -15,6 +15,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isStarting = false
     private var settingsWindow: NSWindow?
     private var historyWindow: NSWindow?
+    /// Outlives the window, with what was written in a new conversation and not sent.
+    private let historyPick = HistoryPick()
+    private var historyClosing: NSObjectProtocol?
     private lazy var chats: ChatWindows = {
         let c = ChatWindows(settings: settings, pool: pool)
         c.takeCapture = { [weak self] in self?.addCapture(to: $0, from: $1) }
@@ -158,16 +161,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if historyWindow == nil {
             let view = HistoryView(history: history, settings: settings, pool: pool,
                                    takeCapture: { [weak self] in self?.addCapture(to: $0, from: self?.historyWindow) },
-                                   openSettings: { [weak self] in self?.openSettings(tab: 1) })
+                                   openSettings: { [weak self] in self?.openSettings(tab: 1) }, pick: historyPick)
             let window = view.window
             window.center()
             window.setFrameAutosaveName("History")
             historyWindow = window
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.history.vault.lock() }
+            historyClosing = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.historyClosed() }
             }
         }
         show(historyWindow)
+    }
+
+    /// A closed window does not draw again, and would keep the private conversation that it had.
+    private func historyClosed() {
+        history.vault.lock()
+        historyClosing.map(NotificationCenter.default.removeObserver)
+        historyClosing = nil
+        let window = historyWindow
+        historyWindow = nil
+        // Another one can have the name, to open in the same place.
+        window?.setFrameAutosaveName("")
+        DispatchQueue.main.async { window?.contentViewController = nil }
     }
 
     private func openSettings(tab: Int? = nil) {

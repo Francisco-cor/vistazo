@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CryptoKit
 import LocalAuthentication
 
@@ -38,6 +39,8 @@ final class Vault: ObservableObject {
     @Published private(set) var count = 0
     /// Files that this Mac could not read. They stay where they are.
     @Published private(set) var unreadable = 0
+    /// Also when it was not open: there can be private conversations that were just written.
+    let didLock = PassthroughSubject<Void, Never>()
     private let locksmith: Locksmith
     private var agreement: Agreement?
     private var end: (@Sendable () -> Void)?
@@ -143,6 +146,9 @@ final class Vault: ObservableObject {
         agreement = nil
         if isOpen { isOpen = false }
         if !conversations.isEmpty { conversations = [] }
+        // The answers that were drawn stay here after their window is gone.
+        MarkdownView.forget()
+        didLock.send()
     }
 
     /// With its pictures. Only while it is open.

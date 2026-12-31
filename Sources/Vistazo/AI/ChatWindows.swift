@@ -57,6 +57,7 @@ final class ChatWindows: NSObject, NSWindowDelegate {
     private func clear(_ window: ChatWindow) {
         guard !window.session.isBlank else { return }
         if !window.session.isKept { window.session.stop() }
+        if window.session.isPrivate { MarkdownView.forget() }
         fill(window, with: pool.new(capture: nil))
         window.makeKeyAndOrderFront(nil)
     }
@@ -96,6 +97,7 @@ final class ChatWindows: NSObject, NSWindowDelegate {
         // Nobody will see this answer, and it would go on using tokens or memory. A conversation that is in the
         // history may be open there too.
         if !window.session.isKept, !window.session.isSaved { window.session.stop() }
+        if window.session.isPrivate { MarkdownView.forget() }
         windows.removeAll { $0 === window }
     }
 }

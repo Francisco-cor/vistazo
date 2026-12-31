@@ -14,6 +14,11 @@ final class HistoryPick: ObservableObject {
         selection = []
         isNew = true
     }
+    /// A new one that went to the vault is locked with the rest. What was not sent yet stays.
+    func lock(keeping saved: Set<UUID>) {
+        if fresh?.isLocked == true, fresh?.conversation.messages.isEmpty == false { (fresh, isNew) = (nil, false) }
+        if !selection.isSubset(of: saved) { selection.formIntersection(saved) }
+    }
     /// With its first question, the new one takes its place in the list.
     func follow(_ saved: [UUID]) {
         if isNew, let id = fresh?.conversation.id, saved.contains(id) { selection = [id] }
@@ -123,7 +128,7 @@ struct HistoryView: View {
             if !pick.isNew { pick.selection = [] }
             if isPrivate, vault.count > 0, !vault.isOpen { unlock() }
         }
-        .onChange(of: vault.isOpen) { if !vault.isOpen { pick.selection.formIntersection(history.conversations.map(\.id)) } }
+        .onReceive(vault.didLock) { pick.lock(keeping: Set(history.conversations.map(\.id))) }
         .alert("The private conversations stay locked", isPresented: Binding(
             get: { unlockError != nil }, set: { if !$0 { unlockError = nil } }
         )) { Button("OK") {} } message: { Text(verbatim: unlockError ?? "") }

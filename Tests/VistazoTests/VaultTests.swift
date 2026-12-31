@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import Foundation
 import Testing
@@ -74,6 +75,56 @@ private final class Door: @unchecked Sendable {
         vault.delete([s.conversation.id])
         try await send("Hello?", again)
         #expect(vault.count == 0 && history.conversations.isEmpty)
+    }
+
+    /// Closing the history locks it, and then nothing of what was open there stays in memory.
+    @Test(.enabled(if: NSScreen.main != nil)) func lockingForgetsWhatWasOnTheScreen() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        settings[.anthropic].hasKey = true
+        settings.privateChats = .locked
+        let answer = "The **secret** is $x^2$ \(UUID())", pool = SessionPool(settings: settings, history: history), pick = HistoryPick()
+        let c = Conversation(messages: [ChatMessage(role: .user, text: "Which one?"), ChatMessage(role: .assistant, text: answer)], withoutCapture: true)
+        try vault.save(.init(conversation: c, images: [:]))
+        try await vault.unlock()
+        _ = mathFonts
+        var window: NSWindow? = HistoryView(history: history, settings: settings, pool: pool, openSettings: {}, pick: pick).showingPrivate().window
+        window?.isReleasedWhenClosed = false
+        window?.orderFrontRegardless()
+        pick.selection = [c.id]
+        try await Task.sleep(for: .milliseconds(500))
+        // Another test may have locked in the meantime.
+        _ = MarkdownView(text: answer).body
+        _ = FormulaImage.make("x^2", size: 16, isDisplay: true)
+        weak var session = pool.locked(c.id)
+        #expect(session != nil && MarkdownView.remembers(answer) && !FormulaImage.isEmpty)
+        window?.close()
+        vault.lock()
+        #expect(!MarkdownView.remembers(answer) && FormulaImage.isEmpty && pick.selection.isEmpty)
+        // As the app does: a closed window does not draw again, and would keep what it had.
+        window?.contentViewController = nil
+        window = nil
+        for _ in 0..<100 where session != nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(session == nil)
+    }
+
+    /// The history opens again without asking who is there, so a private one written in it cannot be waiting.
+    @Test func lockingAlsoTakesTheNewOneOfTheHistory() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        settings[.anthropic].hasKey = true
+        settings.privateChats = .locked
+        let pool = SessionPool(settings: settings, history: history), pick = HistoryPick()
+        pick.start(pool)
+        let fresh = try #require(pick.fresh)
+        fresh.setPrivate(true)
+        fresh.draft = "Not sent yet"
+        pick.lock(keeping: [])
+        #expect(pick.isNew && pick.fresh === fresh)
+        // Without a real key it fails, but the question is already in the vault.
+        fresh.send("My password is swordfish")
+        fresh.stop()
+        #expect(vault.count == 1)
+        pick.lock(keeping: [])
+        #expect(!pick.isNew && pick.fresh == nil)
     }
 
     @Test func neverSavedStaysTheDefaultAndIsNotUndone() async throws {

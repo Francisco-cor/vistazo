@@ -12,6 +12,12 @@ struct MarkdownView: View {
         c.countLimit = 60
         return c
     }()
+    /// What is on the screen is parsed again when it changes.
+    static func forget() {
+        cache.removeAllObjects()
+        FormulaImage.forget()
+    }
+    static func remembers(_ text: String) -> Bool { cache.object(forKey: text as NSString) != nil }
     private var blocks: [Markdown.Block] {
         if let box = Self.cache.object(forKey: text as NSString) { return box.blocks }
         let blocks = Markdown.parse(text)
@@ -211,6 +217,8 @@ struct TableLayout: Layout {
 @MainActor enum FormulaImage {
     final class Drawn { let image: NSImage, descent: CGFloat; init(_ i: NSImage, _ d: CGFloat) { (image, descent) = (i, d) } }
     private static var cache: [String: Drawn?] = [:]
+    static func forget() { cache = [:] }
+    static var isEmpty: Bool { cache.isEmpty }
 
     /// Commands that the library lacks, as others that look alike.
     nonisolated static func adapted(_ latex: String) -> String {

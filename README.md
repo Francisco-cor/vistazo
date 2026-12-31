@@ -246,7 +246,8 @@ swift test --filter realReaders
 - By default private conversations are never saved. Settings → History can keep them **locked** instead: each is
   encrypted (P-256, HKDF, AES-256-GCM) for a key of the Secure Enclave, and the History window opens them with
   Touch ID or your password. They lock again after 5 minutes, when you close that window, or when the screen
-  locks. How many there are, their size and their dates are visible in the folder. Nothing but this Mac can open
+  locks. Vistazo then lets go of what it had drawn of them, but no app like this can promise that nothing is left in
+  memory. A floating chat that is already open stays open until you close it. How many there are, their size and their dates are visible in the folder. Nothing but this Mac can open
   them, so a backup restored on another one cannot either.
 - The shield runs Apple Vision locally on request. It looks for likely email addresses, phone and
   account numbers, and some labeled passwords and API keys. It covers entire matching lines with
