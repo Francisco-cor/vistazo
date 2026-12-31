@@ -49,6 +49,9 @@ struct GeneralSettings: View {
                     Label("macOS did not accept this shortcut. Choose another one.", systemImage: "exclamationmark.triangle")
                         .foregroundStyle(.orange).font(.callout)
                 }
+                Picker(selection: $settings.captureDelay) {
+                    ForEach(AppSettings.captureDelays, id: \.self) { Text("\($0) seconds").tag($0) }
+                } label: { SettingLabel("Delayed capture", "timer", .orange) }
                 Toggle(isOn: $loginItem) { SettingLabel("Open at login", "power", .green) }.onChange(of: loginItem) { _, on in setLogin(on) }
                 if let loginError { note(LocalizedStringKey(loginError)) }
             }

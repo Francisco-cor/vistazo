@@ -135,6 +135,24 @@ import Testing
         }
     }
 
+    @Test func theMenuSaysTheDelayOfTheCapture() throws {
+        defer { try? FileManager.default.removeItem(at: store.folder) }
+        let defaults = try #require(UserDefaults(suiteName: "VistazoTests-\(UUID().uuidString)"))
+        let settings = AppSettings(defaults: defaults)
+        let chats = ChatWindows(settings: settings, pool: SessionPool(settings: settings, history: store))
+        let status = StatusMenu(history: store, settings: settings, chats: chats) { _ in }
+        func title() -> String? {
+            status.menuNeedsUpdate(status.menu)
+            return status.menu.items.first { if case .captureLater? = $0.representedObject as? StatusMenu.Command { true } else { false } }?.title
+        }
+        #expect(title()?.contains("3") == true)
+        settings.captureDelay = 10
+        #expect(title()?.contains("10") == true && AppSettings(defaults: defaults).captureDelay == 10)
+        // One that is not offered.
+        settings.captureDelay = 0
+        #expect(AppSettings(defaults: defaults).captureDelay == 3)
+    }
+
     @Test func theMenuManagesTheOpenWindows() async throws {
         let chats = ChatWindows(settings: settings, pool: SessionPool(settings: settings, history: store))
         defer { chats.windows.forEach { $0.close() }; try? FileManager.default.removeItem(at: store.folder) }

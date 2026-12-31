@@ -179,6 +179,8 @@
 "macOS did not accept this shortcut. Choose another one." = "macOS no ha aceptado este atajo. Elige otro.";
 "Keyboard Settings…" = "Ajustes de teclado…";
 "Press the keys…" = "Pulsa las teclas…";
+"Delayed capture" = "Captura con retraso";
+"%lld seconds" = "%lld segundos";
 "Open at login" = "Abrir al iniciar sesión";
 "When you accept a capture" = "Al aceptar una captura";
 "Accept (↩)" = "Aceptar (↩)";
@@ -218,7 +220,7 @@
 "Recent Conversations" = "Conversaciones recientes";
 "All History…" = "Todo el historial…";
 "Capture Whole Screen" = "Capturar toda la pantalla";
-"Capture in 3 Seconds" = "Capturar en 3 segundos";
+"Capture in %lld Seconds" = "Capturar en %lld segundos";
 "Settings…" = "Ajustes…";
 "Quit Vistazo" = "Salir de Vistazo";
 

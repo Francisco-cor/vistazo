@@ -97,8 +97,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .lastRegion: start(reuseRegion: true)
         case .captureScreen: start(wholeScreen: true)
         case .captureLater:
+            let delay = settings.captureDelay
             Task {
-                try? await Task.sleep(for: .seconds(3))
+                try? await Task.sleep(for: .seconds(delay))
                 start()
             }
         case .open(let c): chats.resume(c)

@@ -62,6 +62,9 @@ final class AppSettings: ObservableObject {
     @Published var captureShortcutActive = true
     @Published var conversationShortcutActive = false
     @Published var shortcut: Shortcut { didSet { store(shortcut, "shortcut") } }
+    /// Seconds before a delayed capture.
+    @Published var captureDelay: Int { didSet { store(captureDelay, "captureDelay") } }
+    static let captureDelays = [3, 5, 10]
     @Published var acceptAction: AcceptAction { didSet { store(acceptAction, "acceptAction") } }
     @Published var saveFolder: URL { didSet { store(saveFolder, "saveFolder") } }
     @Published var keepHistory: Bool { didSet { store(keepHistory, "keepHistory") } }
@@ -93,6 +96,8 @@ final class AppSettings: ObservableObject {
         }
         quickQuestions = load("quickQuestions", QuickQuestion.examples)
         shortcut = load("shortcut", .standard)
+        let delay = load("captureDelay", 3)
+        captureDelay = Self.captureDelays.contains(delay) ? delay : 3
         acceptAction = load("acceptAction", .copy)
         saveFolder = load("saveFolder", URL.picturesDirectory.appending(path: "Vistazo"))
         keepHistory = load("keepHistory", true)

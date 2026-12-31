@@ -32,6 +32,8 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 - **Capture Last Area:** choose it in the menu bar, or press ⌘R in the editor. This selects the
   previous area on a fresh capture. Only its coordinates and display information are kept, until
   you quit. Full-screen captures and cancelled selections leave the last area unchanged.
+- **Delayed capture:** the menu bar icon can wait 3, 5 or 10 seconds, to capture an open menu. Choose how long in
+  Settings → General.
 - **More images in the same conversation:** take another capture from the answer window, choose
   files, paste them or drag them there. Up to 10 images per conversation. Click one to see it in
   large and, before sending it, to crop it or draw on it.
@@ -345,6 +347,7 @@ Puedes comprobar su disponibilidad en Ajustes → General.
   Haz clic en el aviso para copiar el texto reconocido.
 - **⌘P** fija la captura con sus anotaciones en una ventana flotante. Puedes moverla, cambiar su
   tamaño, ajustar la opacidad y copiar la imagen a resolución completa.
+- La **captura con retraso** del menú espera 3, 5 o 10 segundos. Se elige en Ajustes → General.
 - **⌘R** recupera la última área en el editor. También puedes elegir **Capturar última área** en
   el menú de Vistazo. Se usa una captura nueva de la misma pantalla. El encuadre se olvida al salir.
 

@@ -70,7 +70,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             add(String(localized: "Capture Last Area"), "rectangle.dashed.badge.record", .lastRegion)
         }
         add(String(localized: "Capture Whole Screen"), "display", .captureScreen)
-        add(String(localized: "Capture in 3 Seconds"), "timer", .captureLater)
+        add(String(localized: "Capture in \(settings.captureDelay) Seconds"), "timer", .captureLater)
         menu.addItem(.separator())
         add(String(localized: "Settings…"), "gearshape", .settings, key: ",")
         Self.show("power", in: menu.addItem(withTitle: String(localized: "Quit Vistazo"), action: #selector(NSApplication.terminate), keyEquivalent: "q"))
