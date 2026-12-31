@@ -112,6 +112,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         if case .draw(let a) = drag { shown.insert(a, at: shown.firstIndex(where: \.isMask) ?? shown.endIndex) }
         model.shownTranslation.forEach { model.renderer.draw($0, in: ctx) }
         Renderer.inOrder(shown).forEach { model.renderer.draw($0, in: ctx) }
+        model.renderer.keepEffects(of: shown)
 
         let focus = model.region ?? hovered
         ctx.setFillColor(CGColor(gray: 0, alpha: 0.45))

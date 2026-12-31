@@ -8,8 +8,10 @@ final class Renderer {
     let scale: CGFloat
 
     private let ci = CIContext()
-    private var effects: [EffectKey: CGImage] = [:]
-    private struct EffectKey: Hashable {
+    /// The latest of each drawing. Dragging makes one as large as the capture in every frame, so the others go.
+    private var effects: [UUID: (key: EffectKey, image: CGImage)] = [:]
+    var effectCount: Int { effects.count }
+    private struct EffectKey: Equatable {
         var tool: Tool
         var x, y, w, h: Int
         var strength: CGFloat
@@ -147,7 +149,7 @@ final class Renderer {
 
     private func drawEffect(_ a: Annotation, in ctx: CGContext) {
         let px = pixelRect(a.frame)
-        guard px.width >= 1, px.height >= 1, let image = effect(a.tool, px, a.style.effectStrength * scale) else { return }
+        guard px.width >= 1, px.height >= 1, let image = effect(a, px, a.style.effectStrength * scale) else { return }
         let r = CGRect(x: px.minX / scale, y: px.minY / scale, width: px.width / scale, height: px.height / scale)
         ctx.translateBy(x: r.minX, y: r.maxY)
         ctx.scaleBy(x: 1, y: -1)
@@ -155,20 +157,26 @@ final class Renderer {
         ctx.draw(image, in: CGRect(origin: .zero, size: r.size))
     }
 
-    private func effect(_ tool: Tool, _ px: CGRect, _ strength: CGFloat) -> CGImage? {
-        let key = EffectKey(tool: tool, x: Int(px.minX), y: Int(px.minY), w: Int(px.width), h: Int(px.height), strength: strength)
-        if let hit = effects[key] { return hit }
+    /// Forgets those of drawings that were deleted or undone.
+    func keepEffects(of shown: [Annotation]) {
+        guard !effects.isEmpty else { return }
+        let ids = Set(shown.map(\.id))
+        effects = effects.filter { ids.contains($0.key) }
+    }
+
+    private func effect(_ a: Annotation, _ px: CGRect, _ strength: CGFloat) -> CGImage? {
+        let key = EffectKey(tool: a.tool, x: Int(px.minX), y: Int(px.minY), w: Int(px.width), h: Int(px.height), strength: strength)
+        if let hit = effects[a.id], hit.key == key { return hit.image }
+        effects[a.id] = nil
         guard let crop = base.cropping(to: px) else { return nil }
         let input = CIImage(cgImage: crop)
-        let output = tool == .blur
+        let output = a.tool == .blur
             ? input.clampedToExtent().applyingGaussianBlur(sigma: strength)
             : input.clampedToExtent().applyingFilter("CIPixellate", parameters: [
                 kCIInputScaleKey: strength, kCIInputCenterKey: CIVector(x: 0, y: 0),
             ])
         let image = ci.createCGImage(output, from: input.extent)
-        // Dragging makes a new size on every frame; do not keep them all.
-        if effects.count > 24 { effects.removeAll() }
-        effects[key] = image
+        effects[a.id] = image.map { (key, $0) }
         return image
     }
 

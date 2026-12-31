@@ -49,6 +49,23 @@ private let green = InkStyle(color: InkColor(red: 0, green: 1, blue: 0), width: 
         #expect(pixel(out, 99, 70) == [255, 0, 0])
     }
 
+    /// Each size of a drag is a picture as large as the area, and they once added up to gigabytes.
+    @Test(arguments: [Tool.pixelate, .blur]) func onlyTheLatestSizeOfAnEffectIsKept(tool: Tool) throws {
+        let used = Renderer(base: picture(), scale: 1), all = CGRect(x: 0, y: 0, width: 200, height: 100)
+        var a = Annotation(tool: tool, points: [CGPoint(x: 83, y: 20), .zero], style: InkStyle(width: 8))
+        let other = Annotation(tool: tool, points: [CGPoint(x: 10, y: 10), CGPoint(x: 120, y: 30)], style: InkStyle())
+        for x in 100..<130 {
+            a.points[1] = CGPoint(x: x, y: x - 40)
+            _ = used.export(all, annotations: [a, other])
+        }
+        #expect(used.effectCount == 2)
+        // The same picture as one that never saw the other sizes.
+        let out = try #require(used.export(all, annotations: [a, other])), new = try #require(Renderer(base: picture(), scale: 1).export(all, annotations: [a, other]))
+        #expect(ImageFile.png(out) == ImageFile.png(new))
+        used.keepEffects(of: [other])
+        #expect(used.effectCount == 1)
+    }
+
     @Test func everyToolDraws() throws {
         let renderer = Renderer(base: picture(), scale: 1), all = CGRect(x: 0, y: 0, width: 200, height: 100)
         let plain = try #require(ImageFile.png(renderer.export(all, annotations: [])!))
