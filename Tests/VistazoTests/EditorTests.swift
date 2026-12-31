@@ -76,6 +76,23 @@ private let green = InkStyle(color: InkColor(red: 0, green: 1, blue: 0), width: 
         }
     }
 
+    @Test func colorsAreReadInSRGB() throws {
+        let plain = Renderer(base: picture(), scale: 2)
+        #expect(plain.color(at: CGPoint(x: 49.9, y: 10))?.hex == "#FF0000" && plain.color(at: CGPoint(x: 50, y: 10))?.hex == "#0000FF")
+        // The edges of the display, where the pointer can be exactly at its size.
+        #expect(plain.color(at: CGPoint(x: 100, y: 50))?.hex == "#0000FF" && plain.color(at: .zero)?.hex == "#FF0000")
+        // The orange of a web page, as a Display P3 screen has it.
+        let p3 = try #require(CGColorSpace(name: CGColorSpace.displayP3)), orange = CGColor(srgbRed: 1, green: 0.6, blue: 0.2, alpha: 1)
+        let ctx = try #require(CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: p3, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        ctx.setFillColor(orange)
+        ctx.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        let image = try #require(ctx.makeImage()), bytes = try #require(image.dataProvider?.data as Data?)
+        let found = try #require(Renderer(base: image, scale: 1).color(at: CGPoint(x: 4, y: 4)))
+        // The numbers of the screen are others. Converting twice with 8 bits can move one unit.
+        #expect(Int(bytes[0]) < 250)
+        #expect(abs(found.red * 255 - 255) <= 1 && abs(found.green * 255 - 153) <= 1 && abs(found.blue * 255 - 51) <= 2, "\(found.hex)")
+    }
+
     @Test func regionOutsideTheImageIsClipped() {
         let r = Renderer(base: picture(), scale: 1)
         #expect(r.pixelRect(CGRect(x: 150, y: 50, width: 500, height: 500)) == CGRect(x: 150, y: 50, width: 50, height: 50))

@@ -13,6 +13,11 @@ final class CanvasView: NSView, NSTextViewDelegate {
     private let canReuseRegion: Bool
     private var hovered: CGRect?
     private var pointer: CGPoint?
+    private let swatch = SwatchView()
+    /// The last color that was copied.
+    private var copiedHex: String?
+    /// The tests change it.
+    var board = NSPasteboard.general
     private var editor: NSTextView?
     private var editedID: UUID?
     private var drag: Drag = .none
@@ -49,6 +54,8 @@ final class CanvasView: NSView, NSTextViewDelegate {
         actionsBar.isHidden = isEmbedded
         addSubview(toolsBar)
         addSubview(actionsBar)
+        swatch.isHidden = true
+        addSubview(swatch)
 
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect], owner: self))
         // `objectWillChange` fires before the change, so look at the model on the next turn.
@@ -75,6 +82,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
         subviews.first { $0 is InkView }?.needsDisplay = true
         needsLayout = true
         updateCursor()
+        updateSwatch()
         // The question box had the keyboard and is gone.
         if !model.isAsking, let window, window.firstResponder === window { window.makeFirstResponder(self) }
     }
@@ -203,6 +211,7 @@ final class CanvasView: NSView, NSTextViewDelegate {
             refresh()
         } else {
             updateCursor()
+            updateSwatch()
         }
     }
 
@@ -246,6 +255,11 @@ final class CanvasView: NSView, NSTextViewDelegate {
             beginText(Annotation(tool: .text, points: [CGPoint(x: p.x, y: p.y - model.style.fontSize * 0.6)], style: model.style), isNew: true)
         case .number:
             model.document.add(Annotation(tool: .number, points: [p], style: model.style, number: model.document.nextNumber))
+        case .eyedropper:
+            guard let color = model.renderer.color(at: p) else { return }
+            Output.copy(color.hex, to: board)
+            copiedHex = color.hex
+            updateSwatch()
         case .pen, .highlighter:
             drag = .draw(Annotation(tool: model.tool, points: [p], style: model.style))
         default:
@@ -321,10 +335,21 @@ final class CanvasView: NSView, NSTextViewDelegate {
         return CGPoint(x: a.x + cos(angle) * length, y: a.y + sin(angle) * length)
     }
 
+    private func isOverBar(_ p: CGPoint) -> Bool { [toolsBar, actionsBar].contains { !$0.isHidden && $0.frame.contains(p) } }
+
+    /// The color under the pointer, next to it. A view of its own, because drawing covers the whole display.
+    private func updateSwatch() {
+        guard model.tool == .eyedropper, let p = pointer, !isOverBar(p), let color = model.renderer.color(at: p) else { return swatch.isHidden = true }
+        swatch.show(color, isCopied: color.hex == copiedHex)
+        let size = swatch.frame.size, gap: CGFloat = 16
+        swatch.setFrameOrigin(CGPoint(x: p.x + gap + size.width <= bounds.maxX ? p.x + gap : p.x - gap - size.width,
+                                      y: p.y + gap + size.height <= bounds.maxY ? p.y + gap : p.y - gap - size.height))
+        swatch.isHidden = false
+    }
+
     private func updateCursor() {
         guard let p = pointer, window?.isKeyWindow == true else { return }
-        let overBar = [toolsBar, actionsBar].contains { !$0.isHidden && $0.frame.contains(p) }
-        guard !overBar else { return NSCursor.arrow.set() }
+        guard !isOverBar(p) else { return NSCursor.arrow.set() }
         switch model.tool {
         case .region:
             guard let region = model.region else { return NSCursor.crosshair.set() }
@@ -631,6 +656,37 @@ private final class InkView: NSView {
     override var isFlipped: Bool { true }
     override func draw(_ dirtyRect: NSRect) {
         if let ctx = NSGraphicsContext.current?.cgContext { paint(ctx) }
+    }
+}
+
+/// A color and how it is written.
+final class SwatchView: NSView {
+    private var color: InkColor?
+    private(set) var text = ""
+    override var isFlipped: Bool { true }
+
+    func show(_ new: InkColor, isCopied: Bool) {
+        let words = isCopied ? new.hex + " · " + String(localized: "Copied") : new.hex
+        guard new != color || words != text else { return }
+        (color, text) = (new, words)
+        setFrameSize(CGSize(width: ceil(label.size().width) + 44, height: 30))
+        needsDisplay = true
+    }
+
+    private var label: NSAttributedString {
+        NSAttributedString(string: text, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white])
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let color else { return }
+        NSColor(white: 0, alpha: 0.8).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: 9, yRadius: 9).fill()
+        let dot = NSBezierPath(roundedRect: CGRect(x: 6, y: 6, width: 22, height: 18), xRadius: 4, yRadius: 4)
+        color.nsColor.setFill()
+        dot.fill()
+        NSColor(white: 1, alpha: 0.6).setStroke()
+        dot.stroke()
+        label.draw(at: CGPoint(x: 36, y: (bounds.height - label.size().height) / 2))
     }
 }
 

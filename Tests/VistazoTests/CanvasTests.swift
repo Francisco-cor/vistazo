@@ -366,6 +366,42 @@ import Testing
         #expect(found.contains { $0.label == "Pen" && $0.help.hasSuffix("(P)") } && found.contains { $0.label == "Undo" && $0.help == "Undo" })
     }
 
+    /// It reads the capture, and not what is drawn on it nor how dark it looks.
+    @Test func theEyedropperCopiesTheColorOfTheCapture() async throws {
+        let board = NSPasteboard(name: .init("VistazoTests-\(UUID().uuidString)"))
+        defer { board.releaseGlobally(); panel.orderOut(nil) }
+        canvas.board = board
+        panel.orderFrontRegardless()
+        let w = canvas.bounds.width, h = canvas.bounds.height
+        model.region = CGRect(x: w * 0.25, y: h * 0.25, width: w * 0.4, height: h * 0.4)
+        model.document.add(Annotation(tool: .rectangle, points: [CGPoint(x: w * 0.6, y: h * 0.3), CGPoint(x: w * 0.64, y: h * 0.4)], style: InkStyle(filled: true)))
+        let swatch = try #require(canvas.subviews.compactMap { $0 as? SwatchView }.first)
+        panel.makeFirstResponder(canvas)
+        type("i")
+        #expect(model.tool == .eyedropper && model.styledTool == nil && swatch.isHidden)
+        func move(_ x: CGFloat, _ y: CGFloat) { canvas.mouseMoved(with: event(.mouseMoved, x, y)) }
+        move(w * 0.62, h * 0.35)
+        #expect(!swatch.isHidden && swatch.text == "#FFFFFF")
+        // Outside of the area it looks darker, but the color is the same.
+        let dark = CGPoint(x: w * 0.1, y: h * 0.5), color = try #require(model.renderer.color(at: dark)?.hex)
+        click(dark.x, dark.y)
+        #expect(board.string(forType: .string) == color && swatch.text.hasPrefix(color + " ·"))
+        #expect(model.document.annotations.count == 1 && model.region?.minX == w * 0.25)
+        for p in [CGPoint(x: 1, y: 1), CGPoint(x: w - 1, y: 1), CGPoint(x: 1, y: h - 1), CGPoint(x: w - 1, y: h - 1)] {
+            move(p.x, p.y)
+            #expect(canvas.bounds.contains(swatch.frame) && !swatch.frame.contains(p))
+        }
+        if let folder = ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] {
+            for (name, p) in [("eyedropper", CGPoint(x: w * 0.62, y: h * 0.35)), ("eyedropper-dark", dark)] {
+                move(p.x, p.y)
+                try await shoot(panel, URL(filePath: folder), name)
+            }
+        }
+        model.tool = .pen
+        canvas.refresh()
+        #expect(swatch.isHidden)
+    }
+
     @Test func lettersStillWriteTextAndQuestions() async throws {
         panel.orderFrontRegardless()
         defer { panel.orderOut(nil) }

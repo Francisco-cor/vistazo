@@ -13,6 +13,8 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
 - **⇧⌘2 freezes the screen.** Drag an area, click a window, or press ⌘A for the whole screen.
 - **Draw on top:** pen, highlighter, line, arrow, rectangle, ellipse, pixelate, blur, text and
   numbered marks. Everything can be moved, restyled, deleted and undone.
+- **Copy a color:** the eyedropper shows the color under the pointer, and a click copies it as `#RRGGBB`. It reads the
+  original capture, without your drawings, and gives the sRGB value that a web page uses, also on Display P3 screens.
 - **Accept, Save, Save As, Copy, Extract Text** (on-device OCR, with [three to choose from](#extract-text)),
   **Share** or open in Preview.
 - **Ask AI:** pick a model, write a question and press Return. The capture is attached with your
@@ -191,7 +193,7 @@ swift test --filter realModels
 | ⌘T | Translate the text of the area, or show the original again (macOS 26) |
 | C · V | Adjust the area · Select and move |
 | P · H · L · A · R · E | Pen · Highlighter · Line · Arrow · Rectangle · Ellipse |
-| X · B · T · N | Pixelate · Blur · Text · Number |
+| X · B · T · N · I | Pixelate · Blur · Text · Number · Copy a color |
 | ⇧ while dragging | Square, circle, or a line at 45° |
 | Esc | Close the question, then cancel |
 
@@ -354,7 +356,8 @@ Puedes comprobar su disponibilidad en Ajustes → General.
 - **⌘P** fija la captura con sus anotaciones en una ventana flotante. Puedes moverla, cambiar su
   tamaño, ajustar la opacidad y copiar la imagen a resolución completa.
 - Cada herramienta tiene su **tecla**: C ajustar el área, V seleccionar y mover, P lápiz, H marcador, L línea, A flecha,
-  R rectángulo, E elipse, X pixelar, B desenfocar, T texto y N número. Con la pregunta abierta, las letras van a ella.
+  R rectángulo, E elipse, X pixelar, B desenfocar, T texto, N número e I copiar un color. Con la pregunta abierta, las letras van a ella.
+- El **cuentagotas** muestra el color bajo el puntero y lo copia con un clic como `#RRGGBB`, en sRGB y sin tus dibujos.
 - La **captura con retraso** del menú espera 3, 5 o 10 segundos. Se elige en Ajustes → General.
 - **⌘R** recupera la última área en el editor. También puedes elegir **Capturar última área** en
   el menú de Vistazo. Se usa una captura nueva de la misma pantalla. El encuadre se olvida al salir.

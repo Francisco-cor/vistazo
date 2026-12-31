@@ -39,7 +39,7 @@ final class Renderer {
         ctx.setLineJoin(.round)
 
         switch a.tool {
-        case .region, .move:
+        case .region, .move, .eyedropper:
             break
         case .pen, .highlighter:
             if a.tool == .highlighter { ctx.setAlpha(0.4) }
@@ -103,6 +103,18 @@ final class Renderer {
         translation.forEach { draw($0, in: ctx) }
         Self.inOrder(annotations).forEach { draw($0, in: ctx) }
         return ctx.makeImage()
+    }
+
+    /// The color of the original capture at a point, in sRGB, whatever the profile of the display.
+    func color(at p: CGPoint) -> InkColor? {
+        let x = max(0, min(base.width - 1, Int(p.x * scale))), y = max(0, min(base.height - 1, Int(p.y * scale)))
+        var bytes = [UInt8](repeating: 0, count: 4)
+        guard let dot = base.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)), let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(dot, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        ctx.flush()
+        return InkColor(red: CGFloat(bytes[0]) / 255, green: CGFloat(bytes[1]) / 255, blue: CGFloat(bytes[2]) / 255)
     }
 
     /// Whole pixels, inside the image.

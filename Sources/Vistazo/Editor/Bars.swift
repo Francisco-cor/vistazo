@@ -15,6 +15,7 @@ extension Tool {
         case .blur: "aqi.medium"
         case .text: "textformat"
         case .number: "1.circle.fill"
+        case .eyedropper: "eyedropper"
         }
     }
     var title: LocalizedStringKey {
@@ -31,6 +32,7 @@ extension Tool {
         case .blur: "Blur"
         case .text: "Text"
         case .number: "Number"
+        case .eyedropper: "Copy a color"
         }
     }
 }

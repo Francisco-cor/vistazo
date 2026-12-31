@@ -1,7 +1,7 @@
 import AppKit
 
 enum Tool: String, CaseIterable, Identifiable {
-    case region, move, pen, highlighter, line, arrow, rectangle, ellipse, pixelate, blur, text, number
+    case region, move, pen, highlighter, line, arrow, rectangle, ellipse, pixelate, blur, text, number, eyedropper
     var id: String { rawValue }
 
     /// Shapes fully described by a start and an end point.
@@ -14,7 +14,7 @@ enum Tool: String, CaseIterable, Identifiable {
     var isFreehand: Bool { self == .pen || self == .highlighter }
     var isEffect: Bool { self == .pixelate || self == .blur }
     var isBox: Bool { [.rectangle, .ellipse, .pixelate, .blur].contains(self) }
-    var drawsAnnotation: Bool { self != .region && self != .move }
+    var drawsAnnotation: Bool { ![.region, .move, .eyedropper].contains(self) }
 
     var usesColor: Bool { drawsAnnotation && self != .pixelate && self != .blur }
     var canFill: Bool { self == .rectangle || self == .ellipse }
@@ -34,6 +34,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .blur: "b"
         case .text: "t"
         case .number: "n"
+        case .eyedropper: "i"
         }
     }
 
@@ -51,6 +52,11 @@ struct InkColor: Equatable, Hashable {
     var red, green, blue: CGFloat
     var cgColor: CGColor { CGColor(srgbRed: red, green: green, blue: blue, alpha: 1) }
     var nsColor: NSColor { NSColor(srgbRed: red, green: green, blue: blue, alpha: 1) }
+    /// As it is written in a web page.
+    var hex: String {
+        let parts = [red, green, blue].map { Int(($0 * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", parts[0], parts[1], parts[2])
+    }
     /// Black or white, whichever reads better on top of this colour.
     var contrasting: NSColor {
         0.299 * red + 0.587 * green + 0.114 * blue > 0.6 ? .black : .white
