@@ -176,6 +176,7 @@
 "Shortcut" = "Atajo";
 "Use ⇧⌘2" = "Usar ⇧⌘2";
 "macOS already uses this shortcut, so Vistazo will not receive it." = "macOS ya usa este atajo, así que Vistazo no lo recibirá.";
+"macOS did not accept this shortcut. Choose another one." = "macOS no ha aceptado este atajo. Elige otro.";
 "Keyboard Settings…" = "Ajustes de teclado…";
 "Press the keys…" = "Pulsa las teclas…";
 "Open at login" = "Abrir al iniciar sesión";

@@ -31,15 +31,16 @@ final class HotKey {
         for ref in refs { UnregisterEventHotKey(ref) }
     }
 
-    /// A custom capture shortcut takes priority. Return whether the chat key is available.
-    func register(_ capture: Shortcut) -> Bool {
+    /// A custom capture shortcut takes priority. Returns which ones macOS accepted. It also accepts one that another
+    /// app has, and then both receive it, so nobody can tell from here.
+    func register(_ capture: Shortcut) -> (capture: Bool, conversation: Bool) {
         unregister()
-        guard handler != nil else { return false }
-        _ = install(capture, for: .capture)
+        guard handler != nil else { return (false, false) }
+        let isCapture = install(capture, for: .capture)
         let chat = Shortcut.conversation
         guard capture.keyCode != chat.keyCode || capture.modifiers != chat.modifiers,
-              !SystemShortcuts.owns(chat) else { return false }
-        return install(chat, for: .conversation)
+              !SystemShortcuts.owns(chat) else { return (isCapture, false) }
+        return (isCapture, install(chat, for: .conversation))
     }
 
     private func install(_ shortcut: Shortcut, for command: Command) -> Bool {

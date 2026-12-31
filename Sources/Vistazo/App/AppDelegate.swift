@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         watcher = settings.$shortcut.sink { [weak self] shortcut in
             guard let self else { return }
-            settings.conversationShortcutActive = hotKey.register(shortcut)
+            register(shortcut)
         }
 
         Output.removeOldTemporaries()
@@ -81,6 +81,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
         if !hasVisibleWindows { openSettings() }
         return false
+    }
+
+    private func register(_ shortcut: Shortcut) {
+        (settings.captureShortcutActive, settings.conversationShortcutActive) = hotKey.register(shortcut)
     }
 
     // MARK: Capture
@@ -189,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settingsWindow == nil {
             settingsWindow = SettingsWindow.make(settings: settings, history: history, onRecording: { [weak self] recording in
                 guard let self else { return }
-                if recording { hotKey.unregister() } else { settings.conversationShortcutActive = hotKey.register(settings.shortcut) }
+                if recording { hotKey.unregister() } else { register(settings.shortcut) }
             }, openHistory: { [weak self] in self?.openHistory() })
         }
         if let tab { (settingsWindow?.contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = tab }

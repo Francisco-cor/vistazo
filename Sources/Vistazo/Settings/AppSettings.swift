@@ -58,6 +58,8 @@ final class AppSettings: ObservableObject {
     // Only coordinates, for the current run of the app.
     var lastRegion: CaptureRegion?
     @Published var quickQuestions: [QuickQuestion] { didSet { store(quickQuestions, "quickQuestions") } }
+    /// False when macOS did not accept the shortcut.
+    @Published var captureShortcutActive = true
     @Published var conversationShortcutActive = false
     @Published var shortcut: Shortcut { didSet { store(shortcut, "shortcut") } }
     @Published var acceptAction: AcceptAction { didSet { store(acceptAction, "acceptAction") } }

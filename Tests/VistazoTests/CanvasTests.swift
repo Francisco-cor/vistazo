@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import SwiftUI
 import Testing
 @testable import Vistazo
@@ -294,6 +295,19 @@ import Testing
         if let folder = ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] {
             try ImageFile.png(#require(editor.render()))?.write(to: URL(filePath: folder).appending(path: "translation.png"))
         }
+    }
+
+    /// Only one registration per app fits, so another one here makes it fail. Nobody has a key with all of these.
+    @Test func aShortcutThatMacOSRejectsIsNoticed() {
+        let shortcut = Shortcut(keyCode: UInt32(kVK_F19), modifiers: UInt32(cmdKey | optionKey | controlKey | shiftKey), key: "F19")
+        var taken: EventHotKeyRef?
+        let id = EventHotKeyID(signature: 0x54455354, id: 1)
+        #expect(RegisterEventHotKey(shortcut.keyCode, shortcut.modifiers, id, GetApplicationEventTarget(), 0, &taken) == noErr)
+        let hotKey = HotKey()
+        #expect(!hotKey.register(shortcut).capture)
+        taken.map { _ = UnregisterEventHotKey($0) }
+        #expect(hotKey.register(shortcut).capture)
+        hotKey.unregister()
     }
 
     /// What VoiceOver finds in a view.

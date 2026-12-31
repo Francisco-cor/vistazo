@@ -85,8 +85,9 @@ scripts/install.sh   # closes Vistazo, copies it to /Applications and opens it
 
 The first time, Vistazo opens its settings: **allow screen recording**, then reopen the app. You can
 choose another shortcut there. macOS keeps ⇧⌘3 to ⇧⌘6 for its own captures, and its shortcuts win
-over those of any app. If macOS, another app or your custom capture shortcut uses ⇧⌘1,
-Vistazo leaves that combination alone and shows it as unavailable in General settings.
+over those of any app. If macOS or your custom capture shortcut uses ⇧⌘1,
+Vistazo leaves that combination alone and shows it as unavailable in General settings, which also say when macOS
+does not accept the capture shortcut. macOS does not tell when another app has the same one: both receive it.
 
 The first build takes several minutes because of MLX. `scripts/build-app.sh --no-local` skips it, and
 the app then runs only the GGUF models on the Mac.
