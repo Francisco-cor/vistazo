@@ -18,6 +18,33 @@ enum Tool: String, CaseIterable, Identifiable {
 
     var usesColor: Bool { drawsAnnotation && self != .pixelate && self != .blur }
     var canFill: Bool { self == .rectangle || self == .ellipse }
+
+    /// The key that chooses it.
+    var key: Character {
+        switch self {
+        case .region: "c"
+        case .move: "v"
+        case .pen: "p"
+        case .highlighter: "h"
+        case .line: "l"
+        case .arrow: "a"
+        case .rectangle: "r"
+        case .ellipse: "e"
+        case .pixelate: "x"
+        case .blur: "b"
+        case .text: "t"
+        case .number: "n"
+        }
+    }
+
+    init?(key event: NSEvent) {
+        guard event.modifierFlags.isDisjoint(with: [.command, .control, .option]) else { return nil }
+        var typed = event.charactersIgnoringModifiers?.lowercased().first
+        // Russian, Greek, Arabic and others write Latin letters with ⌘, on the same keys.
+        if typed?.isASCII != true { typed = event.characters(byApplyingModifiers: .command)?.lowercased().first }
+        guard let tool = Self.allCases.first(where: { $0.key == typed }) else { return nil }
+        self = tool
+    }
 }
 
 struct InkColor: Equatable, Hashable {

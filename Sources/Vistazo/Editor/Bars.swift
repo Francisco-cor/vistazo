@@ -121,16 +121,16 @@ struct ToolsBar: View {
     }
     private func tools(_ list: ArraySlice<Tool>) -> some View {
         ForEach(list) { tool in
-            icon(tool.symbol, tool.title, isOn: model.tool == tool) { model.tool = tool }
+            icon(tool.symbol, tool.title, key: tool.key, isOn: model.tool == tool) { model.tool = tool }
         }
     }
 
-    private func icon(_ symbol: String, _ title: LocalizedStringKey, isOn: Bool = false, action: @escaping () -> Void) -> some View {
+    private func icon(_ symbol: String, _ title: LocalizedStringKey, key: Character? = nil, isOn: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 16, weight: .medium)).frame(width: isNarrow ? 32 : 36, height: 34)
         }
         .buttonStyle(BarButtonStyle(isOn: isOn))
-        .help(title)
+        .help(Text(title) + Text(verbatim: key.map { " (\($0.uppercased()))" } ?? ""))
         .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }

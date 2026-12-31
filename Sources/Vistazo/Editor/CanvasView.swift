@@ -439,6 +439,8 @@ final class CanvasView: NSView, NSTextViewDelegate {
                let c = event.characters?.unicodeScalars.first ?? event.charactersIgnoringModifiers?.unicodeScalars.first,
                c.value >= 32, !(0xF700...0xF8FF).contains(c.value), focusQuestion() {
                 window?.firstResponder?.keyDown(with: event)
+            } else if model.region != nil, !model.isDragging, !isEditingText, let tool = Tool(key: event) {
+                model.tool = tool
             } else { super.keyDown(with: event) }
         }
     }

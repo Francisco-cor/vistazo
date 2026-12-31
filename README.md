@@ -189,8 +189,14 @@ swift test --filter realModels
 | ⌥ and arrows (with ⇧, 10 points) | Change the size of the area. Hold them to go faster |
 | ⌘ and arrows (with ⌥, its size) | Take the area to the edge of the screen |
 | ⌘T | Translate the text of the area, or show the original again (macOS 26) |
+| C · V | Adjust the area · Select and move |
+| P · H · L · A · R · E | Pen · Highlighter · Line · Arrow · Rectangle · Ellipse |
+| X · B · T · N | Pixelate · Blur · Text · Number |
 | ⇧ while dragging | Square, circle, or a line at 45° |
 | Esc | Close the question, then cancel |
+
+The letters work once there is an area, also with keyboards of other alphabets. While the question box is open, or in a
+text that you are writing, they are only letters.
 
 ## Web search
 
@@ -347,6 +353,8 @@ Puedes comprobar su disponibilidad en Ajustes → General.
   Haz clic en el aviso para copiar el texto reconocido.
 - **⌘P** fija la captura con sus anotaciones en una ventana flotante. Puedes moverla, cambiar su
   tamaño, ajustar la opacidad y copiar la imagen a resolución completa.
+- Cada herramienta tiene su **tecla**: C ajustar el área, V seleccionar y mover, P lápiz, H marcador, L línea, A flecha,
+  R rectángulo, E elipse, X pixelar, B desenfocar, T texto y N número. Con la pregunta abierta, las letras van a ella.
 - La **captura con retraso** del menú espera 3, 5 o 10 segundos. Se elige en Ajustes → General.
 - **⌘R** recupera la última área en el editor. También puedes elegir **Capturar última área** en
   el menú de Vistazo. Se usa una captura nueva de la misma pantalla. El encuadre se olvida al salir.

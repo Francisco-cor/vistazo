@@ -334,6 +334,57 @@ import Testing
         return out
     }
 
+    private func type(_ letter: String, _ code: UInt16 = 0, _ flags: NSEvent.ModifierFlags = []) {
+        panel.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                                         characters: letter, charactersIgnoringModifiers: letter, isARepeat: false, keyCode: code)!)
+    }
+
+    @Test func everyToolHasItsKey() async throws {
+        #expect(Set(Tool.allCases.map(\.key)).count == Tool.allCases.count)
+        panel.makeFirstResponder(canvas)
+        // There are no tools until there is an area.
+        type("p", 35)
+        #expect(model.tool == .region)
+        model.region = CGRect(x: 100, y: 100, width: 400, height: 300)
+        for tool in Tool.allCases.reversed() {
+            type(String(tool.key))
+            #expect(model.tool == tool)
+        }
+        type("P", 35, .shift)
+        #expect(model.tool == .pen)
+        for flags in [NSEvent.ModifierFlags.command, .control, .option] {
+            type("a", 0, flags)
+            #expect(model.tool == .pen)
+        }
+        // The key of the V, with a Russian and with a Greek keyboard.
+        for letter in ["м", "ω"] {
+            model.tool = .pen
+            type(letter, 9)
+            #expect(model.tool == .move)
+        }
+        let found = try await elements(ToolsBar(model: model))
+        #expect(found.contains { $0.label == "Pen" && $0.help.hasSuffix("(P)") } && found.contains { $0.label == "Undo" && $0.help == "Undo" })
+    }
+
+    @Test func lettersStillWriteTextAndQuestions() async throws {
+        panel.orderFrontRegardless()
+        defer { panel.orderOut(nil) }
+        model.region = CGRect(x: 100, y: 100, width: 400, height: 300)
+        model.tool = .text
+        click(200, 200)
+        #expect(canvas.isEditingText)
+        type("a")
+        #expect(model.tool == .text && canvas.isEditingText)
+        canvas.commitText()
+        #expect(model.document.annotations.last?.text == "a")
+        model.isAsking = true
+        try await Task.sleep(for: .milliseconds(300))
+        panel.makeFirstResponder(canvas)
+        type("r")
+        for _ in 0..<50 where model.question.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(model.tool == .text && model.question == "r")
+    }
+
     @Test func theColorsHaveNames() async throws {
         model.tool = .pen
         model.style.color = InkColor.palette[4]
