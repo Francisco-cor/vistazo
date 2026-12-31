@@ -7,11 +7,18 @@ import Vision
 struct TranslatedText: Equatable {
     /// Points from the upper left of the display.
     var frame: CGRect
-    /// How tall a line of the original was.
-    var lineHeight: CGFloat
     var text: String
+    /// Where it is written, which may need more room than the original.
+    var place: CGRect
+    var fontSize: CGFloat
     var background: InkColor
     var ink: InkColor
+    /// All that it covers.
+    var box: CGRect { frame.union(place).insetBy(dx: -2, dy: -1) }
+
+    static func string(_ text: String, size: CGFloat, color: NSColor = .black) -> NSAttributedString {
+        NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: color])
+    }
 }
 
 /// Reads and translates on this Mac. Nothing of the capture leaves it.
@@ -116,6 +123,63 @@ enum CaptureTranslation {
         #endif
         guard await LanguageAvailability().status(from: source, to: target) == .installed else { throw Failure.needsLanguages }
         return TranslationSession(installedSource: source, target: target)
+    }
+
+    /// A place and a size for a translation, often longer than the original: a bit smaller, or else in the free
+    /// space around, without touching `others`. If not even that is enough, the end is cut.
+    static func fit(_ text: String, over frame: CGRect, lineHeight: CGFloat, among others: [CGRect], in bounds: CGRect) -> (place: CGRect, size: CGFloat) {
+        let start = max(6, lineHeight * 0.8), least = max(6, min(9, start * 0.75))
+        func width(_ word: String, _ size: CGFloat) -> CGFloat { ceil(TranslatedText.string(word, size: size).size().width) }
+        var words: [String] = []
+        text.enumerateSubstrings(in: text.startIndex..., options: .byWords) { word, _, _, _ in word.map { words.append($0) } }
+        let longest = words.max { width($0, start) < width($1, start) } ?? ""
+        /// What it takes without breaking a word.
+        func needs(_ size: CGFloat, _ w: CGFloat) -> CGSize? {
+            guard width(longest, size) <= w else { return nil }
+            let r = TranslatedText.string(text, size: size).boundingRect(with: CGSize(width: w, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin])
+            return CGSize(width: min(w, ceil(r.width)), height: ceil(r.height))
+        }
+        let sizes = Array(stride(from: start, to: least, by: -0.5)) + [least]
+        for size in sizes where size >= start * 0.75 {
+            if let n = needs(size, frame.width), n.height <= frame.height + 1 {
+                return (CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: max(frame.height, n.height)), size)
+            }
+        }
+
+        // Each one also paints a little around itself.
+        // Boxes of consecutive lines often touch, and that does not put them side by side.
+        var left = min(frame.minX, bounds.minX + 3), right = max(frame.maxX, bounds.maxX - 3)
+        for o in others where min(o.maxY, frame.maxY) - max(o.minY, frame.minY) > min(o.height, frame.height) / 4 {
+            if o.maxX > frame.maxX { right = min(right, max(frame.maxX, o.minX - 5)) }
+            if o.minX < frame.minX { left = max(left, min(frame.minX, o.maxX + 5)) }
+        }
+        /// How far up and down it can go with that width.
+        func room(_ x0: CGFloat, _ x1: CGFloat) -> (top: CGFloat, bottom: CGFloat) {
+            var top = min(frame.minY, bounds.minY + 2), bottom = max(frame.maxY, bounds.maxY - 2)
+            for o in others where o.minX < x1 + 4 && o.maxX > x0 - 4 {
+                if o.maxY > frame.maxY { bottom = min(bottom, max(frame.maxY, o.minY - 3)) }
+                if o.minY < frame.minY { top = max(top, min(frame.minY, o.maxY + 3)) }
+            }
+            return (top, bottom)
+        }
+        func area(_ r: CGRect) -> CGFloat { let all = r.union(frame); return all.width * all.height }
+        let widths = [frame.width, right - frame.minX, right - left]
+        for size in sizes {
+            var found: [CGRect] = []
+            for w in widths {
+                guard let n = needs(size, w) else { continue }
+                let x = min(frame.minX, right - n.width)
+                let (top, bottom) = room(x, max(frame.maxX, x + n.width))
+                if n.height <= bottom - top { found.append(CGRect(origin: CGPoint(x: x, y: min(frame.minY, bottom - n.height)), size: n)) }
+            }
+            // The one that covers less.
+            if let best = found.min(by: { area($0) < area($1) }) { return (best, size) }
+        }
+        let largest = widths.map { w in
+            let x = min(frame.minX, right - w), (top, bottom) = room(x, x + w)
+            return CGRect(x: x, y: top, width: w, height: bottom - top)
+        }
+        return (largest.max { area($0) < area($1) }!, least)
     }
 
     /// The color around the text, and the one that differs most from it.

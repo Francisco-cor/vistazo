@@ -224,6 +224,50 @@ import Testing
         #expect(model.translationState == .needsLanguages && model.translation.isEmpty)
     }
 
+    /// Longer than the original, with neighbours and at the edges.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"] != nil)) func longTranslationSnapshot() async throws {
+        let folder = URL(filePath: ProcessInfo.processInfo.environment["VISTAZO_SNAPSHOTS"]!)
+        let area = CGRect(x: 100, y: 100, width: 620, height: 330)
+        let items: [(String, String, CGFloat, CGPoint)] = [
+            ("Software update", "Actualización del software del sistema operativo", 28, CGPoint(x: 20, y: 14)),
+            ("Off", "Desactivado", 18, CGPoint(x: 20, y: 64)), ("On", "Activado", 18, CGPoint(x: 70, y: 64)), ("1,452.00", "", 18, CGPoint(x: 150, y: 64)),
+            ("Sign in again to go on.", "Vuelve a iniciar sesión con tu nombre de usuario y tu contraseña para poder continuar con lo que estabas haciendo.", 18, CGPoint(x: 20, y: 110)),
+            ("This cannot be undone.", "Esta acción es permanente y no se puede deshacer.", 18, CGPoint(x: 20, y: 136)),
+            ("Name", "Nombre completo del titular", 18, CGPoint(x: 20, y: 210)), ("Total", "Importe total con impuestos", 18, CGPoint(x: 90, y: 210)),
+            ("Save", "Guardar los cambios", 18, CGPoint(x: 572, y: 210)),
+            ("Contact support.", "Ponte en contacto con el servicio de asistencia técnica si el problema continúa.", 18, CGPoint(x: 20, y: 302)),
+            ("Close", "Cerrar la ventana", 18, CGPoint(x: 566, y: 302)),
+        ]
+        let image = NSImage(size: canvas.bounds.size, flipped: true) { box in
+            NSColor(white: 0.13, alpha: 1).setFill(); box.fill()
+            NSColor.white.setFill(); area.fill()
+            for (text, _, size, p) in items { (text as NSString).draw(at: CGPoint(x: area.minX + p.x, y: area.minY + p.y), withAttributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor.black]) }
+            return true
+        }.cgImage(forProposedRect: nil, context: nil, hints: nil)!
+        let scale = CGFloat(image.width) / canvas.bounds.width
+        let editor = EditorModel(capture: DisplayCapture(screen: model.capture.screen, image: image, scale: scale, windows: []))
+        editor.region = area
+        let read: (CGImage) async throws -> [CaptureTranslation.Line] = { _ in
+            items.map { text, _, size, p in
+                let s = (text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: size)])
+                return .init(text: text, frame: CGRect(x: p.x * scale, y: p.y * scale, width: s.width * scale, height: s.height * scale))
+            }
+        }
+        editor.toggleTranslation(to: "es", read: read) { texts, _, _ in
+            AsyncThrowingStream { c in
+                for (i, t) in texts.enumerated() { c.yield((i, items.first { $0.0 == t }?.1 ?? t)) }
+                c.finish()
+            }
+        }
+        for _ in 0..<200 where editor.translationState == .working { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(editor.translation.count == items.count - 1)
+        try ImageFile.png(#require(editor.render()))?.write(to: folder.appending(path: "translation-long.png"))
+        let window = OverlayPanel(model: editor, settings: Self.settings())
+        window.orderFrontRegardless()
+        try await shoot(window, folder, "translation-screen")
+        window.orderOut(nil)
+    }
+
     /// Reads and translates for real, if this Mac has the languages. VISTAZO_TRANSLATE=1, and VISTAZO_SNAPSHOTS for the picture.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["VISTAZO_TRANSLATE"] != nil)) func realTranslation() async throws {
         let image = NSImage(size: canvas.bounds.size, flipped: true) { box in

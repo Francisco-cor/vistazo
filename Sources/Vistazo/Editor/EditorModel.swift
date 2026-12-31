@@ -167,12 +167,17 @@ final class EditorModel: ObservableObject {
         // What is covered must not be read. The user's own words are not for translating.
         guard let region, let image = renderer.export(region, annotations: document.annotations.filter { $0.tool != .text && $0.tool != .number }) else { return }
         let origin = renderer.pixelRect(region).origin, scale = renderer.scale
+        func points(_ r: CGRect) -> CGRect { CGRect(x: (origin.x + r.minX) / scale, y: (origin.y + r.minY) / scale, width: r.width / scale, height: r.height / scale) }
+        // Below these it would not be read.
+        let covers = document.annotations.filter { $0.isMask || $0.style.filled && $0.tool.canFill }.map(\.frame)
         translationState = .working
         showsTranslation = true
         translating = Task { [weak self] in
             var end = TranslationState.done
             do {
-                let paragraphs = CaptureTranslation.paragraphs(try await read(image))
+                let lines = try await read(image), paragraphs = CaptureTranslation.paragraphs(lines)
+                // Also what is not translated, like the numbers.
+                let written = lines.map { points($0.frame) }
                 if paragraphs.isEmpty { end = .noText } else {
                     guard let source = CaptureTranslation.language(of: paragraphs) else { throw CaptureTranslation.Failure.unknownLanguage }
                     let target = CaptureTranslation.target(chosen: chosen, source: source)
@@ -180,9 +185,9 @@ final class EditorModel: ObservableObject {
                         guard let self, !Task.isCancelled else { return }
                         guard paragraphs.indices.contains(i) else { continue }
                         let p = paragraphs[i], colors = CaptureTranslation.colors(of: p.frame, in: image)
-                        translation.append(TranslatedText(
-                            frame: CGRect(x: (origin.x + p.frame.minX) / scale, y: (origin.y + p.frame.minY) / scale, width: p.frame.width / scale, height: p.frame.height / scale),
-                            lineHeight: p.lineHeight / scale, text: text, background: colors.background, ink: colors.ink))
+                        let frame = points(p.frame), others = written + covers + translation.map(\.box)
+                        let fit = CaptureTranslation.fit(text, over: frame, lineHeight: p.lineHeight / scale, among: others, in: region)
+                        translation.append(TranslatedText(frame: frame, text: text, place: fit.place, fontSize: fit.size, background: colors.background, ink: colors.ink))
                     }
                 }
             } catch CaptureTranslation.Failure.needsLanguages { end = .needsLanguages } catch { end = .failed }

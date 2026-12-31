@@ -60,6 +60,7 @@ copy it, save it or **ask GPT, Claude or Gemini about it** without leaving the c
   History window has both how long to keep it and **Delete All**.
 - **Translate a capture (macOS 26):** ⌘T puts the translation in the place of the original text, and
   ⌘T again shows the original. It is read and translated on the Mac, and what you covered is not read.
+  A longer translation uses the free space around it. If there is none, it ends in “…”, and Extract Text copies all of it.
   Choose the language and download others in Settings → Translation.
 
 | Conversation | History |

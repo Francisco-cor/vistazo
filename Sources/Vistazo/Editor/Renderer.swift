@@ -76,16 +76,9 @@ final class Renderer {
         ctx.saveGState()
         defer { ctx.restoreGState() }
         ctx.setFillColor(t.background.cgColor)
-        ctx.fill(t.frame.insetBy(dx: -2, dy: -1))
-        // It may be longer than the original.
-        var size = max(6, t.lineHeight * 0.8), text = NSAttributedString()
-        while true {
-            text = NSAttributedString(string: t.text, attributes: [.font: NSFont.systemFont(ofSize: size), .foregroundColor: t.ink.nsColor])
-            let needed = text.boundingRect(with: CGSize(width: t.frame.width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin])
-            if size <= 6 || needed.height <= t.frame.height + 2 && needed.width <= t.frame.width + 1 { break }
-            size -= 0.5
-        }
-        withAppKit(ctx) { text.draw(with: CGRect(x: t.frame.minX, y: t.frame.minY, width: t.frame.width, height: max(t.frame.height, 400)), options: [.usesLineFragmentOrigin]) }
+        ctx.fill(t.box)
+        let text = TranslatedText.string(t.text, size: t.fontSize, color: t.ink.nsColor)
+        withAppKit(ctx) { text.draw(with: t.place, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine]) }
     }
 
     /// Blur and pixelation sample the original capture. Over a black box they would show again what it

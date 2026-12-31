@@ -205,6 +205,31 @@ private let green = InkStyle(color: InkColor(red: 0, green: 1, blue: 0), width: 
         #expect(found.first?.frame == CGRect(x: 10, y: 0, width: 400, height: 46) && found.first?.lineHeight == 20)
     }
 
+    /// Whatever its length, a translation stays in the capture and does not touch what is around it.
+    @Test func longTranslationsDoNotTouchTheirNeighbours() {
+        let bounds = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let frames = [CGRect(x: 10, y: 10, width: 60, height: 20), CGRect(x: 150, y: 10, width: 80, height: 20), CGRect(x: 10, y: 34, width: 200, height: 44),
+                      CGRect(x: 10, y: 84, width: 180, height: 20), CGRect(x: 330, y: 270, width: 66, height: 20), CGRect(x: 10, y: 200, width: 90, height: 10)]
+        for words in [1, 3, 12, 60, 400] {
+            let text = Array(repeating: "desconectado", count: words).joined(separator: " ")
+            var done: [CGRect] = []
+            for frame in frames {
+                let others = frames.filter { $0 != frame }
+                let fit = CaptureTranslation.fit(text, over: frame, lineHeight: min(20, frame.height), among: others + done, in: bounds)
+                let box = frame.union(fit.place).insetBy(dx: -2, dy: -1)
+                #expect(fit.size >= 6 && (frame.height < 20 || fit.size >= 9), "\(words) \(frame)")
+                #expect(bounds.contains(box), "\(words) \(box)")
+                #expect(!(others + done).contains { $0.intersects(box) }, "\(words) \(box)")
+                done.append(box)
+            }
+        }
+        // One that fits is where the original was, and one that is alone keeps its size.
+        let short = CaptureTranslation.fit("Hola", over: frames[2], lineHeight: 20, among: frames, in: bounds)
+        #expect(short.place == frames[2] && short.size == 16)
+        let alone = CaptureTranslation.fit("Guardar los cambios", over: frames[0], lineHeight: 20, among: [frames[0]], in: bounds)
+        #expect(alone.size == 16 && alone.place.minX == 10 && alone.place.width > 100)
+    }
+
     @Test func translationGoesToALanguageThatIsNotTheOriginal() {
         let en = Locale.Language(identifier: "en"), es = Locale.Language(identifier: "es")
         #expect(CaptureTranslation.target(chosen: "", source: en, preferred: ["es-ES", "en-US"]).languageCode == "es")
