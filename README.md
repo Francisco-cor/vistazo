@@ -145,13 +145,13 @@ that this version of llama.cpp supports:
 
 | Model | Download | Memory, estimated | For Macs with |
 | --- | --- | --- | --- |
-| Gemma 4 12B (GGUF) | 7.2 GB | 8.3 GB | 16 GB |
+| Gemma 4 12B (GGUF) | 7.2 GB | 8.7 GB | 16 GB |
 | Ternary Bonsai 2.5 27B (GGUF) | 8.3 GB | 9.4 GB | 24 GB; tight with 16 |
 | Ministral 3 14B (GGUF) | 9.1 GB | 10.3 GB | 24 GB; tight with 16 |
-| Gemma 4 26B A4B (GGUF) | 15.6 GB | 16.9 GB | 32 GB |
-| Inkling 2 Mini (GGUF) | 17.3 GB | 18.6 GB | 32 GB |
+| Gemma 4 26B A4B (GGUF) | 15.6 GB | 17.2 GB | 32 GB |
+| Inkling 2 Mini (GGUF) | 17.3 GB | 18.8 GB | 32 GB |
 | Qwen3.8 27B (GGUF) | 17.5 GB | 18.9 GB | 32 GB |
-| Gemma 4 31B (GGUF) | 18.9 GB | 20.2 GB | 36 GB; tight with 32 |
+| Gemma 4 31B (GGUF) | 18.9 GB | 21.4 GB | 36 GB |
 | Qwen4 35B A3B (GGUF) | 36.1 GB, of which 11.5 stay on the disk | 26.1 GB | 48 GB; tight with 36 |
 
 If you try one, please [say how it went](https://github.com/Francisco-cor/vistazo/issues).
@@ -159,7 +159,8 @@ If you try one, please [say how it went](https://github.com/Francisco-cor/vistaz
 Before a download, the list says whether the model fits in your Mac. It compares two numbers:
 
 - **What the model needs**, an estimate: its files plus a tenth, and 1 GB for the conversation and the
-  buffers. That is up to 15% over the peaks measured above. Reasoning and added pictures need more.
+  buffers, or more if the file says so. That is up to 15% over the peaks measured above, and close to what
+  llama.cpp plans for the files that have not been run. Reasoning and added pictures need more.
 - **What the GPU can use**, which Metal tells for each Mac: 5.3 of the 8 GB of that M1. The tables assume
   two thirds of the memory, or three quarters from 36 GB on, as with macOS 15. Later versions can allow more.
 

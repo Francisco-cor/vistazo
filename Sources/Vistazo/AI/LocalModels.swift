@@ -103,7 +103,10 @@ final class LocalModels: ObservableObject {
     nonisolated private static func freeSpace(_ folder: URL) -> Int64? {
         var place = folder
         while !FileManager.default.fileExists(atPath: place.path), place.path != "/" { place.deleteLastPathComponent() }
-        return try? place.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
+        let values = try? place.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        // The first one is 0 in some disks that are not the one of the system.
+        let free = max(values?.volumeAvailableCapacityForImportantUsage ?? 0, Int64(values?.volumeAvailableCapacity ?? 0))
+        return free > 0 ? free : nil
     }
 
     /// The download may end when the menu it began in is long gone.

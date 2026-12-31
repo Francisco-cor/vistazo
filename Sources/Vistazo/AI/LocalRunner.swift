@@ -65,7 +65,7 @@ struct LocalRunner {
                 do {
                     try Task.checkCancellation()
                     guard let local = (LocalModel.catalog + LocalModel.readers).first(where: { $0.id == model.model }), canRun(local) else { throw AIError.noLocalHelper }
-                    let kept = Self.recent(messages, image, added), leftOut = messages.count - kept.count
+                    let kept = Self.recent(messages, image, added, for: local), leftOut = messages.count - kept.count
                     func yield(_ event: WireFormat.Event) {
                         guard case .stats(var s) = event, leftOut > 0 else { continuation.yield(event); return }
                         s.leftOut = leftOut
@@ -86,24 +86,32 @@ struct LocalRunner {
 
     // MARK: Room
 
-    /// Each picture takes about 3,000 tokens; more room takes more memory, so only when needed.
-    private static let picture = 3072
     /// Tokens of the answer, as in `WireFormat.local`.
     private static let answer = 1024
 
-    /// Tokens for the conversation and the answer, without the reasoning. The capture is in the first 8,192.
-    static func context(_ messages: [ChatMessage], _ added: AddedImages) -> Int {
-        min(LocalModel.context + picture * messages.reduce(0) { $0 + (added[$1.id]?.count ?? 0) }, 20480)
+    /// Tokens of the messages with their pictures, and of the answer. The text is a guess, 3 bytes for each,
+    /// or 2 in the newest message: if it does not fit, there is nothing to leave out.
+    private static func size(_ messages: [ChatMessage], _ image: ImageAttachment?, _ added: AddedImages, _ model: LocalModel) -> Int {
+        let pictures = messages.reduce(image == nil ? 0 : 1) { $0 + (added[$1.id]?.count ?? 0) }
+        let text = messages.dropLast().reduce(0) { $0 + $1.text.utf8.count / 3 + 8 } + (messages.last?.text.utf8.count ?? 0) / 2
+        return 300 + text + pictures * model.perPicture + answer
+    }
+
+    /// Tokens for the conversation and the answer, without the reasoning. More room takes more memory: added
+    /// pictures bring theirs up to a limit, and only the newest question can go over it.
+    static func context(_ messages: [ChatMessage], _ image: ImageAttachment?, _ added: AddedImages, for model: LocalModel) -> Int {
+        let limit = 20_480, pictures = messages.reduce(0) { $0 + (added[$1.id]?.count ?? 0) }
+        // MLX has no fixed room. It only takes the memory of what there is.
+        let usual = model.engine == .mlx ? limit : min(LocalModel.context + pictures * model.perPicture, limit)
+        return max(usual, size(messages.suffix(1), image, added, model))
     }
 
     /// The turns that fit, without the oldest ones. The newest question always stays, and the capture goes
-    /// with the first question there is. The size is a guess: from 3 to 4 letters for each token.
-    static func recent(_ messages: [ChatMessage], _ image: ImageAttachment?, _ added: AddedImages) -> [ChatMessage] {
+    /// with the first question there is.
+    static func recent(_ messages: [ChatMessage], _ image: ImageAttachment?, _ added: AddedImages, for model: LocalModel) -> [ChatMessage] {
         var kept = messages
         while let next = kept.indices.dropFirst().first(where: { kept[$0].role == .user }) {
-            let pictures = kept.reduce(image == nil ? 0 : 1) { $0 + (added[$1.id]?.count ?? 0) }
-            let text = kept.reduce(300) { $0 + $1.text.utf8.count / 3 + 8 }
-            if text + pictures * picture + answer <= context(kept, added) { break }
+            if size(kept, image, added, model) <= context(kept, image, added, for: model) { break }
             kept.removeFirst(next)
         }
         return kept
@@ -211,7 +219,7 @@ struct LocalRunner {
         guard files.count > 1, let vision = files.last else { throw AIError.badResponse }
         // Normally it came with the model, but a new version of Vistazo may use a new one.
         try await llama.install()
-        let context = Self.context(messages, added) + effort.localBudget
+        let context = Self.context(messages, image, added, for: model) + effort.localBudget
 
         // Over its limit Metal fails. Without the GPU, repacking would keep a second copy of the weights.
         let place = model.needed(context: context) > mac.gpu ? ["--device", "none", "--no-mmproj-offload", "--no-repack"] : ["-ngl", "99"]
@@ -292,11 +300,12 @@ struct LocalRunner {
     private func waitUntilReady(_ port: UInt16, _ process: Process, _ model: LocalModel) async throws {
         let session = Self.localSession(), start = Date.now
         defer { session.invalidateAndCancel() }
-        let health = URL(string: "http://127.0.0.1:\(port)/health")!
+        // It may accept the connection and not answer.
+        let health = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/health")!, timeoutInterval: 3)
         while true {
             try Task.checkCancellation()
             guard process.isRunning, Date.now.timeIntervalSince(start) < Self.patience(model) else { throw AIError.localNotStarted }
-            if let (_, r) = try? await session.data(from: health), (r as? HTTPURLResponse)?.statusCode == 200 { return }
+            if let (_, r) = try? await session.data(for: health), (r as? HTTPURLResponse)?.statusCode == 200 { return }
             try await Task.sleep(for: .milliseconds(50))
         }
     }
