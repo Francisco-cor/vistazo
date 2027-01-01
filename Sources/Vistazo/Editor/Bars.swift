@@ -323,7 +323,7 @@ struct ActionsBar: View {
     private func label(_ title: LocalizedStringKey, _ symbol: String) -> some View {
         HStack(spacing: 5) {
             Image(systemName: symbol)
-            Text(title)
+            Text(title).lineLimit(1).fixedSize()
         }
         .font(.callout.weight(.medium))
         .padding(.horizontal, 9)
