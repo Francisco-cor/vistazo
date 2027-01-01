@@ -458,6 +458,79 @@ extension NetworkTests {
         await #expect(throws: AIError.notUnpacked) { try await engine.install() }
     }
 
+    private func opened() -> LocalModels {
+        let local = LocalModels(settings: settings, offered: [item], folder: folder, session: FakeServer.client.session, engines: [:])
+        local.notifies = false
+        return local
+    }
+    private func finish(_ local: LocalModels) async throws {
+        local.download(item)
+        for _ in 0..<200 where local.progress[item.id] != nil { try await Task.sleep(for: .milliseconds(20)) }
+    }
+
+    @Test func aCutDownloadGoesOnWhereItWas() async throws {
+        let sha = SHA256.hash(data: Data("weights".utf8)).map { String(format: "%02x", $0) }.joined()
+        let list = #"{"siblings":[{"rfilename":"model.safetensors","size":7,"lfs":{"sha256":"\#(sha)"}}]}"#
+        defer { FakeServer.cuts = { _ in false }; try? FileManager.default.removeItem(at: folder) }
+        nonisolated(unsafe) var asked: [String?] = []
+        let partial = folder.appending(path: item.id + ".partial"), file = partial.appending(path: "model.safetensors")
+        // The server goes on, or sends all of it again, or what there was is of another version.
+        for (answer, old, requests) in [((206, "ghts"), "wei", ["bytes=3-"]), ((200, "weights"), "wei", ["bytes=3-"]), ((206, "ghts"), "WEI", ["bytes=3-", nil])] as [((Int, String), String, [String?])] {
+            FakeServer.cuts = { !$0.url!.path.hasPrefix("/api/") }
+            FakeServer.reply = { $0.url!.path.hasPrefix("/api/") ? (200, list) : (200, "wei") }
+            let cut = opened()
+            try await finish(cut)
+            #expect(cut.error != nil && cut.installed.isEmpty && cut.unfinished == [item.id: 3])
+
+            // Vistazo is opened again.
+            try Data(old.utf8).write(to: file)
+            let local = opened()
+            local.removeUnfinished()
+            #expect(local.unfinished == [item.id: 3])
+            asked = []
+            FakeServer.cuts = { _ in false }
+            FakeServer.reply = { r in
+                if r.url!.path.hasPrefix("/api/") { return (200, list) }
+                asked.append(r.value(forHTTPHeaderField: "Range"))
+                return asked.last! == nil ? (200, "weights") : answer
+            }
+            try await finish(local)
+            #expect(local.error == nil && local.unfinished.isEmpty && local.installed == [item.id])
+            #expect(asked == requests)
+            #expect(try Data(contentsOf: folder.appending(path: item.id + "/model.safetensors")) == Data("weights".utf8))
+            local.delete(item)
+        }
+    }
+
+    @Test func whatNobodyWantsOfADownloadIsDeleted() async throws {
+        defer { FakeServer.cuts = { _ in false }; try? FileManager.default.removeItem(at: folder) }
+        let partial = folder.appending(path: item.id + ".partial"), file = partial.appending(path: "model.safetensors")
+        func leave(daysAgo: Double) throws {
+            try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: true)
+            try Data("wei".utf8).write(to: file)
+            try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-daysAgo * 86400)], ofItemAtPath: file.path)
+        }
+        var isThere: Bool { FileManager.default.fileExists(atPath: partial.path) }
+        try leave(daysAgo: 8)
+        opened().removeUnfinished()
+        #expect(!isThere)
+        try leave(daysAgo: 6)
+        let local = opened()
+        local.removeUnfinished()
+        #expect(isThere)
+        local.discard(item)
+        #expect(!isThere && local.unfinished.isEmpty)
+
+        // Cancelled by the user.
+        try leave(daysAgo: 0)
+        FakeServer.reply = { _ in Thread.sleep(forTimeInterval: 0.3); return (200, "{}") }
+        local.download(item)
+        try await Task.sleep(for: .milliseconds(50))
+        local.cancel(item)
+        for _ in 0..<200 where local.progress[item.id] != nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!isThere && local.error == nil && local.unfinished.isEmpty)
+    }
+
     @Test func aDamagedFileIsNotKept() async throws {
         let local = try await download(sha: "00")
         #expect(local.error != nil && local.installed.isEmpty)

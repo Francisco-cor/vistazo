@@ -176,6 +176,8 @@ and one that needs more than all the memory cannot be downloaded.
 
 In a long conversation, the oldest messages are left out when they no longer fit, and the answer says so.
 
+If the connection is cut or you quit, the download can be resumed from Settings for a week. Cancelling it deletes what there was.
+
 llama.cpp is not part of the app: Vistazo downloads it from its official releases (17 MB) with the first
 GGUF model, checks its SHA-256, and deletes it with the last one.
 

@@ -288,7 +288,7 @@ struct LocalSection: View {
 
     var body: some View {
         // A big one moves up as soon as it is wanted.
-        let more = local.offered.filter { $0.isBig && !local.installed.contains($0.id) && local.progress[$0.id] == nil }
+        let more = local.offered.filter { $0.isBig && !local.installed.contains($0.id) && local.progress[$0.id] == nil && local.unfinished[$0.id] == nil }
         Section {
             ForEach(local.offered.filter { !more.contains($0) }, content: row)
             if !more.isEmpty {
@@ -336,6 +336,9 @@ struct LocalSection: View {
                     }
                 )).labelsHidden().toggleStyle(.switch).controlSize(.mini)
                 Button("Delete", systemImage: "trash", role: .destructive) { local.delete(item) }.labelStyle(.iconOnly)
+            } else if local.unfinished[item.id] != nil {
+                Button("Resume") { local.download(item) }
+                Button("Delete", systemImage: "trash", role: .destructive) { local.discard(item) }.labelStyle(.iconOnly)
             } else {
                 Button("Download") { local.download(item) }.disabled(LocalMac.current.fit(item) == .no)
             }
@@ -343,6 +346,7 @@ struct LocalSection: View {
             Link(item.name, destination: item.page)
             let about = Text(verbatim: "\(item.size) · \(item.engine.name)")
             if item.isTested { about } else { about + Text(verbatim: " · ") + Text("Not tested yet") }
+            if let had = local.unfinished[item.id] { Text("\(had.formatted(.byteCount(style: .file))) already downloaded") }
             memory(item)
         }
     }
@@ -383,7 +387,7 @@ struct ReaderSection: View {
                     Button("Delete", systemImage: "trash", role: .destructive) { local.delete(item) }.labelStyle(.iconOnly)
                 } else {
                     // Whoever downloads it wants to use it, and it will be as soon as it is ready.
-                    Button("Download") { settings.textReader = reader; local.download(item) }
+                    Button(local.unfinished[item.id] == nil ? "Download" : "Resume") { settings.textReader = reader; local.download(item) }
                 }
             }
         } label: {

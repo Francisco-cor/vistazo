@@ -225,12 +225,22 @@ private func model(_ p: Provider) -> AIModel { p.suggestedModels[0] }
 /// Answers every request from the closure, without a network.
 final class FakeServer: URLProtocol {
     nonisolated(unsafe) static var reply: (URLRequest) -> (Int, String) = { _ in (200, "") }
+    /// Whether the connection is lost after the answer.
+    nonisolated(unsafe) static var cuts: (URLRequest) -> Bool = { _ in false }
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        let (status, body) = Self.reply(request)
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        let (status, body) = Self.reply(request), isCut = Self.cuts(request)
+        // Without a type, URLSession keeps the first bytes.
+        let type = isCut ? ["Content-Type": "application/octet-stream"] : nil
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: type)!, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))
+        if isCut {
+            // The error would overtake the bytes.
+            Thread.sleep(forTimeInterval: 0.1)
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            return
+        }
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}

@@ -8,6 +8,8 @@ final class LocalModels: ObservableObject {
 
     /// Part of each download that is done, from 0 to 1.
     @Published private(set) var progress: [String: Double] = [:]
+    /// Bytes that there are of the ones that were cut.
+    @Published private(set) var unfinished: [String: Int64] = [:]
     @Published private(set) var error: String?
     @Published private(set) var installed: Set<String> = []
 
@@ -52,16 +54,44 @@ final class LocalModels: ObservableObject {
             hasKey: !items.isEmpty, available: items.map(\.model),
             enabled: before.enabled.intersection(items.map(\.model.id)).union(added.map(\.id)))
         installed = Set(present.map(\.id))
+        unfinished = [:]
+        for item in all where !installed.contains(item.id) && downloads[item.id] == nil {
+            let size = Self.contents(partial(item)).size
+            if size > 0 { unfinished[item.id] = size }
+        }
         if state != before { settings[.local] = state }
     }
 
-    /// Quitting in the middle of a download leaves its files, which can take gigabytes. Only when opening the app.
+    private func partial(_ item: LocalModel) -> URL { folder.appending(path: item.id + ".partial") }
+
+    private static func contents(_ folder: URL) -> (size: Int64, date: Date) {
+        var size: Int64 = 0, date = Date.distantPast
+        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]
+        for case let url as URL in FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys) ?? .init() {
+            guard let about = try? url.resourceValues(forKeys: Set(keys)), about.isRegularFile == true else { continue }
+            size += Int64(about.fileSize ?? 0)
+            date = max(date, about.contentModificationDate ?? date)
+        }
+        return (size, date)
+    }
+
+    /// A cut download can go on for a week. What nobody came back for can take gigabytes. Only when opening the app.
     func removeUnfinished() {
         guard downloads.isEmpty else { return }
+        let waiting = Set(all.filter { !installed.contains($0.id) && Self.contents(partial($0)).date.timeIntervalSinceNow > -7 * 86400 }
+            .map { partial($0).lastPathComponent })
         for place in [folder] + engines.values.map(\.root) {
             for url in (try? FileManager.default.contentsOfDirectory(at: place, includingPropertiesForKeys: nil)) ?? []
-            where url.pathExtension == "partial" { try? FileManager.default.removeItem(at: url) }
+            where url.pathExtension == "partial" && !waiting.contains(url.lastPathComponent) { try? FileManager.default.removeItem(at: url) }
         }
+        reload()
+    }
+
+    /// Forgets what was downloaded of a model that was not finished.
+    func discard(_ item: LocalModel) {
+        guard downloads[item.id] == nil else { return }
+        try? FileManager.default.removeItem(at: partial(item))
+        reload()
     }
 
     func download(_ item: LocalModel) {
@@ -69,7 +99,7 @@ final class LocalModels: ObservableObject {
         error = nil
         progress[item.id] = 0
         downloads[item.id] = Task {
-            let partial = folder.appending(path: item.id + ".partial")
+            let partial = partial(item)
             do {
                 try checkSpace(item)
                 try await engines[item.engine]?.install()
@@ -77,8 +107,8 @@ final class LocalModels: ObservableObject {
                 try FileManager.default.moveItem(at: partial, to: folder.appending(path: item.id))
                 notify("\(item.name) is ready", "checkmark.circle", nil)
             } catch {
-                try? FileManager.default.removeItem(at: partial)
-                if !Task.isCancelled {
+                // Whoever cancels does not want it. A cut connection is another matter.
+                if Task.isCancelled { try? FileManager.default.removeItem(at: partial) } else {
                     self.error = "\(item.name): \(error.localizedDescription)"
                     notify("\(item.name) could not be downloaded", "exclamationmark.triangle", error.localizedDescription)
                 }
@@ -94,7 +124,7 @@ final class LocalModels: ObservableObject {
         let engine = engines[item.engine].map { $0.isInstalled ? 0 : $0.bytes } ?? 0
         // The other downloads have not taken all of theirs yet.
         let others = all.filter { $0.id != item.id }.reduce(0.0) { $0 + Double($1.bytes) * (progress[$1.id].map { 1 - $0 } ?? 0) }
-        let needed = item.bytes + engine + Int64(others)
+        let needed = max(0, item.bytes - Self.contents(partial(item)).size) + engine + Int64(others)
         guard let free = freeSpace(), free < needed else { return }
         throw AIError.noSpace(needed: needed, free: free)
     }
@@ -160,26 +190,36 @@ final class LocalModels: ObservableObject {
         }
         let total = files.reduce(0) { $0 + ($1.file.size ?? 0) }
         guard total > 0 else { throw AIError.badResponse }
-        try? FileManager.default.removeItem(at: partial)
-        try FileManager.default.createDirectory(at: partial, withIntermediateDirectories: true)
-
         var done: Int64 = 0
         for (url, file, inner) in files {
             let before = done
-            let watcher = DownloadWatcher { [weak self] bytes in
+            let report: @Sendable (Int64) -> Void = { [weak self] bytes in
                 Task { @MainActor in
                     guard let self, self.progress[item.id] != nil else { return }
                     self.progress[item.id] = Double(before + bytes) / Double(total)
                 }
             }
-            let (temporary, response) = try await session.download(from: url, delegate: watcher)
-            try Self.check(response)
             let place = inner.isEmpty ? partial : partial.appending(path: inner)
             let target = place.appending(path: file.rfilename)
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try FileManager.default.moveItem(at: temporary, to: target)
-            if let expected = file.lfs?.sha256 {
-                guard try await Self.sha256(target) == expected else { throw AIError.badDownload }
+            while true {
+                // Only what can be checked at the end is worth going on with.
+                let had = file.lfs == nil ? 0 : Int64((try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+                do {
+                    if had == 0 || had != file.size { try await Appender.download(url, from: had, to: target, with: session, report) }
+                } catch let error where !(error is URLError || error is AIError) {
+                    // It could not be written. With the disk full, this is the room that is missing.
+                    try? FileManager.default.removeItem(at: partial)
+                    throw error
+                }
+                try Task.checkCancellation()
+                guard let expected = file.lfs?.sha256, try await Self.sha256(target) != expected else { break }
+                try FileManager.default.removeItem(at: target)
+                // What there was may be of an older version: once more, from the beginning.
+                if had == 0 {
+                    try? FileManager.default.removeItem(at: partial)
+                    throw AIError.badDownload
+                }
             }
             try Task.checkCancellation()
             done += file.size ?? 0
@@ -201,16 +241,56 @@ final class LocalModels: ObservableObject {
         }.value
     }
 
-    private final class DownloadWatcher: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-        let report: @Sendable (Int64) -> Void
-        private var last = Date.distantPast
-        init(_ report: @escaping @Sendable (Int64) -> Void) { self.report = report }
-        func urlSession(_: URLSession, downloadTask: URLSessionDownloadTask, didWriteData: Int64,
-                        totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+    /// Writes each piece at the end of a file, which stays there if the connection is cut.
+    private final class Appender: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+        private let file: FileHandle, report: @Sendable (Int64) -> Void
+        private var size: Int64, last = Date.distantPast, failure: Error?
+        private var end: CheckedContinuation<Void, Error>?
+
+        private init(_ file: FileHandle, _ size: Int64, _ report: @escaping @Sendable (Int64) -> Void) {
+            (self.file, self.size, self.report) = (file, size, report)
+        }
+
+        static func download(_ url: URL, from start: Int64, to target: URL, with session: URLSession, _ report: @escaping @Sendable (Int64) -> Void) async throws {
+            if start == 0 { try Data().write(to: target) }
+            let file = try FileHandle(forWritingTo: target)
+            defer { try? file.close() }
+            try file.seekToEnd()
+            var request = URLRequest(url: url)
+            if start > 0 { request.setValue("bytes=\(start)-", forHTTPHeaderField: "Range") }
+            let writer = Appender(file, start, report), task = session.dataTask(with: request)
+            task.delegate = writer
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (end: CheckedContinuation<Void, Error>) in
+                    writer.end = end
+                    task.resume()
+                }
+            } onCancel: { task.cancel() }
+        }
+
+        func urlSession(_: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            do {
+                // The server may ignore the start that was asked and send all of it.
+                if status == 200 { try file.truncate(atOffset: 0); size = 0 }
+                else if status != 206 || size == 0 { throw AIError.http(status: status, message: "Hugging Face") }
+            } catch { failure = error }
+            completionHandler(failure == nil ? .allow : .cancel)
+        }
+        func urlSession(_: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+            guard failure == nil else { return }
+            do { try file.write(contentsOf: data) } catch {
+                failure = error
+                return dataTask.cancel()
+            }
+            size += Int64(data.count)
             guard last.timeIntervalSinceNow < -0.2 else { return }
             last = .now
-            report(totalBytesWritten)
+            report(size)
         }
-        func urlSession(_: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo: URL) {}
+        func urlSession(_: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+            if let error = failure ?? error { end?.resume(throwing: error) } else { end?.resume() }
+            end = nil
+        }
     }
 }
