@@ -333,7 +333,7 @@ private let green = InkStyle(color: InkColor(red: 0, green: 1, blue: 0), width: 
         #expect((try Self.properties(jpeg.data)["ProfileName"] as? String)?.hasPrefix("sRGB") == true)
     }
 
-    /// With the name of a monitor in its profile, as macOS gives them. Not from sRGB, which macOS recognizes and writes without a name.
+    /// With the name of a monitor in its profile, as macOS gives them. Not from sRGB, which macOS recognizes.
     private static func namedByMonitor() throws -> CGImage {
         let original = try #require(CGColorSpace(name: CGColorSpace.adobeRGB1998)?.copyICCData()) as Data
         var profile = original
@@ -342,6 +342,10 @@ private let green = InkStyle(color: InkColor(red: 0, green: 1, blue: 0), width: 
             let old = try #require("Adobe".data(using: encoding)), new = try #require("ACME1".data(using: encoding))
             while let place = profile.range(of: old, in: 128..<profile.count) { profile.replaceSubrange(place, with: new) }
         }
+        // Another red too, so that no macOS takes it for the standard one by its colors. The table says where it is, after 8 bytes of type.
+        let entry = try #require(profile.range(of: Data("rXYZ".utf8), in: 128..<profile.count)).upperBound
+        let place = profile[entry..<(entry + 4)].reduce(0) { $0 << 8 | Int($1) }
+        profile[place + 10] ^= 0x10
         try #require(profile != original)
         let space = try #require(CGColorSpace(iccData: profile as CFData))
         return try #require(picture().copy(colorSpace: space))
