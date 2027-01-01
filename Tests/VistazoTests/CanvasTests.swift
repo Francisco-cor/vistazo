@@ -464,6 +464,42 @@ import Testing
         #expect(model.region == CGRect(x: 200, y: 100, width: 300, height: 200))
     }
 
+    /// A Retina display and one at 1x on its right, 180 points higher, with a window over both.
+    @Test func eachDisplayTakesItsPartAtItsOwnDensity() throws {
+        let screen = model.capture.screen, size = screen.frame.size
+        let shared = CGRect(x: size.width - 140, y: 100, width: 400, height: 300)
+        let displays: [(origin: CGPoint, scale: CGFloat, part: CGRect)] = [
+            (.zero, 2, CGRect(x: size.width - 140, y: 100, width: 140, height: 300)),
+            (CGPoint(x: size.width, y: -180), 1, CGRect(x: 0, y: 280, width: 260, height: 300)),
+        ]
+        for (origin, scale, part) in displays {
+            let windows = ScreenCapture.local([shared], to: CGRect(origin: origin, size: size))
+            let image = Self.wallpaper(Int(size.width * scale), Int(size.height * scale))
+            let editor = EditorModel(capture: DisplayCapture(screen: screen, image: image, scale: scale, windows: windows))
+            let overlay = OverlayPanel(model: editor, settings: Self.settings())
+            func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: size.height - y), modifierFlags: [], timestamp: 0,
+                                   windowNumber: overlay.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            overlay.canvas.mouseDown(with: mouse(.leftMouseDown, part.midX, part.midY))
+            overlay.canvas.mouseUp(with: mouse(.leftMouseUp, part.midX, part.midY))
+            #expect(editor.region == part, "\(scale)x")
+            let window = try #require(editor.renderer.export(part, annotations: []))
+            #expect(window.width == Int(part.width * scale) && window.height == Int(part.height * scale), "\(scale)x")
+
+            // Dragging over the edge, to the other display, stops there.
+            editor.region = nil
+            let inside = part.minX == 0 ? 100 : size.width - 100, outside = part.minX == 0 ? -300 : size.width + 300
+            overlay.canvas.mouseDown(with: mouse(.leftMouseDown, inside, 200))
+            overlay.canvas.mouseDragged(with: mouse(.leftMouseDragged, outside, 250))
+            overlay.canvas.mouseUp(with: mouse(.leftMouseUp, outside, 250))
+            let edge = CGRect(x: part.minX == 0 ? 0 : size.width - 100, y: 200, width: 100, height: 50)
+            #expect(editor.region == edge, "\(scale)x")
+            let strip = try #require(editor.renderer.export(edge, annotations: []))
+            #expect(strip.width == Int(100 * scale) && strip.height == Int(50 * scale), "\(scale)x")
+        }
+    }
+
     @Test func aClickOnTheDesktopTakesTheScreen() {
         click(20, 600)
         #expect(model.region == model.bounds)

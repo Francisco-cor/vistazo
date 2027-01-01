@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+import UniformTypeIdentifiers
 @testable import Vistazo
 
 /// Left half red, right half blue.
@@ -330,6 +331,51 @@ private let green = InkStyle(color: InkColor(red: 0, green: 1, blue: 0), width: 
         let jpeg = try #require(ImageFile.attachment(image, maxBytes: 200_000))
         #expect(jpeg.mimeType == "image/jpeg")
         #expect((try Self.properties(jpeg.data)["ProfileName"] as? String)?.hasPrefix("sRGB") == true)
+    }
+
+    /// With the name of a monitor in its profile, as macOS gives them. Not from sRGB, which macOS recognizes and writes without a name.
+    private static func namedByMonitor() throws -> CGImage {
+        let original = try #require(CGColorSpace(name: CGColorSpace.adobeRGB1998)?.copyICCData()) as Data
+        var profile = original
+        // The same length, so the rest of the profile stays in its place.
+        for encoding in [String.Encoding.ascii, .utf16BigEndian] {
+            let old = try #require("Adobe".data(using: encoding)), new = try #require("ACME1".data(using: encoding))
+            while let place = profile.range(of: old, in: 128..<profile.count) { profile.replaceSubrange(place, with: new) }
+        }
+        try #require(profile != original)
+        let space = try #require(CGColorSpace(iccData: profile as CFData))
+        return try #require(picture().copy(colorSpace: space))
+    }
+    private static func namesMonitor(_ file: Data) throws -> Bool {
+        let profile = try #require(ImageFile.load(file)?.colorSpace?.copyICCData()) as Data
+        return try [String.Encoding.ascii, .utf16BigEndian].contains { profile.range(of: try #require("ACME1".data(using: $0))) != nil }
+    }
+
+    /// Files and clipboard, also in the formats that macOS makes by itself for other apps.
+    @MainActor @Test func noCopyNamesTheMonitor() throws {
+        let capture = try Self.namedByMonitor()
+        // Without our encoder the name would be there, or this test would prove nothing.
+        let raw = NSMutableData()
+        let writer = try #require(CGImageDestinationCreateWithData(raw, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(writer, capture, nil)
+        try #require(CGImageDestinationFinalize(writer))
+        #expect(try Self.namesMonitor(raw as Data))
+
+        let out = try #require(Renderer(base: capture, scale: 2).export(CGRect(x: 0, y: 0, width: 50, height: 30), annotations: []))
+        let board = NSPasteboard(name: .init("VistazoTests-\(UUID().uuidString)"))
+        defer { board.releaseGlobally(); Toast.hide() }
+        for image in [capture, out] {
+            let file = try #require(ImageFile.png(image, scale: 2))
+            #expect(try !Self.namesMonitor(file))
+            Output.copy(image, scale: 2, to: board, screen: try #require(NSScreen.main))
+            let types = try #require(board.types)
+            #expect(types.contains(.png))
+            for type in Set(types + [.tiff]) {
+                guard let data = board.data(forType: type) else { continue }
+                #expect(try !Self.namesMonitor(data), "\(type.rawValue)")
+                if type == .png { #expect(Set(Self.chunks(data)).isDisjoint(with: ["tEXt", "zTXt", "iTXt", "tIME"])) }
+            }
+        }
     }
 
     @Test func wideColorsAreKept() throws {

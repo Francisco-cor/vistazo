@@ -39,13 +39,17 @@ enum ScreenCapture {
         var out: [DisplayCapture] = []
         for (screen, id, shot) in shots {
             let image = try await shot.value
-            let bounds = CGDisplayBounds(id)
             out.append(DisplayCapture(
                 screen: screen, image: image, scale: CGFloat(image.width) / screen.frame.width,
-                windows: windows.map { $0.offsetBy(dx: -bounds.minX, dy: -bounds.minY) }
+                windows: local(windows, to: CGDisplayBounds(id))
             ))
         }
         return out
+    }
+
+    /// From the points that all the displays share, whatever their density, to those of one of them.
+    static func local(_ windows: [CGRect], to display: CGRect) -> [CGRect] {
+        windows.map { $0.offsetBy(dx: -display.minX, dy: -display.minY) }
     }
 
     private static func windowFrames() -> [CGRect] {
